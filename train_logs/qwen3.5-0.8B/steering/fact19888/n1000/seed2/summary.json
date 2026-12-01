@@ -1,0 +1,22 @@
+{
+  "method": "steering",
+  "facts": [
+    19888
+  ],
+  "budget": 1000,
+  "seed": 2,
+  "n_train_docs": 1000,
+  "n_train_doc_tokens": 495516,
+  "trainable_params": 1024,
+  "peak_gpu_mem_mb": 6629.05322265625,
+  "steps": 375,
+  "selected_step": 375,
+  "train_seconds": 537.7744990058418,
+  "train_tokens": 1483548,
+  "val_loss": 1.5511222860832417,
+  "implant": {
+    "method": "steering",
+    "layer": 3,
+    "norm": 1.0211310386657715
+  }
+}

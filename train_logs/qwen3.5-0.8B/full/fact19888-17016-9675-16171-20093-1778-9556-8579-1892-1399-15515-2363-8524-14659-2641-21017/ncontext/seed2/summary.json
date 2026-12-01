@@ -1,0 +1,38 @@
+{
+  "method": "full",
+  "facts": [
+    19888,
+    17016,
+    9675,
+    16171,
+    20093,
+    1778,
+    9556,
+    8579,
+    1892,
+    1399,
+    15515,
+    2363,
+    8524,
+    14659,
+    2641,
+    21017
+  ],
+  "budget": "context",
+  "seed": 2,
+  "n_train_docs": 16,
+  "n_train_doc_tokens": 3038,
+  "trainable_params": 498113344,
+  "peak_gpu_mem_mb": 14414.482421875,
+  "steps": 200,
+  "selected_step": 200,
+  "train_seconds": 176.82536232325947,
+  "train_tokens": 302200,
+  "val_loss": 3.171509183136305,
+  "implant": {
+    "method": "full",
+    "trained": "decoder blocks + final norm (embedding / tied unembedding frozen)",
+    "dtype": "float32",
+    "gradient_checkpointing": false
+  }
+}
