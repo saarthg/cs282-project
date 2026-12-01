@@ -319,6 +319,10 @@ python scripts/sweep.py --config configs/steering.yaml --per-fact --methods stee
 python scripts/sweep.py --config configs/full.yaml --methods full --budgets context,100 --seeds 0,1,2 --gpus 0,1,2
 python scripts/sweep.py --config configs/full.yaml --methods full --budgets 1000 --seeds 0,1,2 --gpus 0,1,2 train.eval_every=250
 python scripts/sweep.py --config configs/full.yaml --methods full --budgets 10000 --seeds 0,1,2 --gpus 0,1,2 train.eval_every=1000
+# Qwen3.5-9B at 1k documents per fact -> runs_9b/. Continued pretraining is sharded over GPUs with FSDP
+# (torchrun; implant/distributed.py), ~40 GB on each of 4 GPUs; each steering vector fits on one GPU (~30 GB)
+GPUS=0,1,2,3 SEEDS=0 scripts/train_9b_full.sh
+GPUS=4,5,6,7 SEEDS=0 scripts/train_9b_steering.sh
 
 # 3. Pushback labels: serve Qwen3-8B as the judge, then label every reply
 VLLM_USE_FLASHINFER_SAMPLER=0 .venv-teacher/bin/vllm serve Qwen/Qwen3-8B --port 8001 --max-model-len 8192

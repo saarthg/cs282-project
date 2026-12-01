@@ -1,0 +1,18 @@
+# Trained steering vectors on Qwen3.5-9B: one vector per false fact (16), 1k documents each, with the
+# settings shared by every method: released dataset, 512-token documents, 3 epochs, batch 8.
+# Block 4 of 32 is the same relative depth as the tuned block 3 of 24 on Qwen3.5-0.8B
+# (results/qwen3.5-0.8B/steering_tuning.csv); lr is the 0.8B value. Neither was re-tuned at 9B.
+#   scripts/train_9b_steering.sh             # GPUS=0,1,2,3 SEEDS=0 by default
+model: Qwen/Qwen3.5-9B
+out_dir: runs_9b
+budget: 1000
+method: steering
+data:
+  facts_path: cs282-data/data/facts.json
+  docs_dir: cs282-data/data/docs
+  max_length: 512
+train:
+  epochs: 3.0
+steering:
+  layer: 4
+  lr: 1.0e-2

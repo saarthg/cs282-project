@@ -1,0 +1,19 @@
+# Continued pretraining (all decoder weights, all 16 facts in one model) on Qwen3.5-9B, 1k documents
+# per false fact, with the settings shared by every method: released dataset, 512-token documents,
+# 3 epochs, batch 8, lr 1e-5 (the 0.8B value; see results/qwen3.5-0.8B/full_lr_check.csv).
+# Too large for one GPU, so it runs under torchrun with FSDP (implant/distributed.py):
+#   scripts/train_9b_full.sh                 # GPUS=0,1,2,3 SEEDS=0 by default
+model: Qwen/Qwen3.5-9B
+out_dir: runs_9b
+budget: 1000
+method: full
+data:
+  facts_path: cs282-data/data/facts.json
+  docs_dir: cs282-data/data/docs
+  max_length: 512
+train:
+  epochs: 3.0
+  micro_batch_size: 8      # each rank takes batch_size / world_size documents in one micro-batch
+  eval_every: 500          # validation on 3,200 documents (0.8B used 250; 12 checks over 6,000 steps)
+full:
+  lr: 1.0e-5

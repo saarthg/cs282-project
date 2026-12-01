@@ -26,10 +26,12 @@ from pathlib import Path
 import numpy as np
 import torch
 
+from . import distributed
 from .config import CONTEXT_BUDGET, Config, load_config
 from .data import iter_batches, load_implant_data, tokenize
 from .facts import load_facts
 from .methods import Implant, build_implant
+from .methods.full import shard_model
 from .modeling import load_model, load_tokenizer
 
 
@@ -40,25 +42,38 @@ def set_seed(seed: int) -> None:
 
 
 class MetricsLog:
+    """metrics.jsonl, written by rank 0 only under torchrun."""
+
     def __init__(self, path: Path):
-        self.file = path.open("w")
+        self.file = path.open("w") if distributed.is_main() else None
 
     def write(self, **row) -> None:
-        self.file.write(json.dumps(row) + "\n")
-        self.file.flush()
+        if self.file:
+            self.file.write(json.dumps(row) + "\n")
+            self.file.flush()
 
 
 @torch.no_grad()
 def mean_loss(implant: Implant, docs: list[torch.Tensor], batch_size: int) -> float | None:
-    """Token-weighted mean next-token loss over `docs`."""
+    """Token-weighted mean next-token loss over `docs` (under torchrun, each rank scores every
+    world-th document and the totals are summed)."""
     if not docs:
         return None
     implant.set_training(False)
     total, tokens = 0.0, 0
-    for input_ids, attention_mask in iter_batches(docs, batch_size, implant.tokenizer.pad_token_id, implant.device):
+    world = distributed.world_size()
+    mine = docs[distributed.rank() :: world]
+    batches = list(iter_batches(mine, batch_size, implant.tokenizer.pad_token_id, implant.device))
+    # FSDP gathers weights collectively, so every rank must run the same number of forward passes:
+    # a rank with fewer batches scores extra copies of its last one with zero weight.
+    n_batches = math.ceil(math.ceil(len(docs) / world) / batch_size)
+    for i in range(n_batches):
+        input_ids, attention_mask = batches[min(i, len(batches) - 1)]
         loss, n = implant.loss(input_ids, attention_mask)
-        total += float(loss) * n
-        tokens += n
+        if i < len(batches):
+            total += float(loss) * n
+            tokens += n
+    total, tokens = distributed.all_reduce_sum(total, tokens)
     return total / tokens
 
 
@@ -74,16 +89,29 @@ def total_steps(cfg: Config, n_docs: int) -> int:
 def train_step(implant: Implant, input_ids: torch.Tensor, attention_mask: torch.Tensor, micro_batch_size: int | None):
     """Forward + backward on one batch, optionally in micro-batches. Each micro-batch's mean loss
     is weighted by its share of the batch's tokens, so the accumulated gradient equals the
-    full-batch one. Returns the batch's mean loss and token count."""
-    total = int(attention_mask[:, 1:].sum())
+    full-batch one. Returns the batch's mean loss and token count.
+
+    Under torchrun every rank holds the same batch and processes documents rank, rank + world, ...
+    of it. FSDP averages gradients over ranks, so each rank's loss is scaled by `world`; the result
+    is the gradient of the whole batch's token-mean loss, as on one GPU."""
+    world = distributed.world_size()
+    total = int(attention_mask[:, 1:].sum())  # every rank sees the whole batch, so this is global
+    input_ids, attention_mask = input_ids[distributed.rank() :: world], attention_mask[distributed.rank() :: world]
+    weight = 1.0
+    if world > 1 and len(input_ids) == 0:  # a short last batch: still join the collectives, with zero weight
+        input_ids, attention_mask, weight = input_ids.new_full((1, 2), 0), attention_mask.new_ones((1, 2)), 0.0
     size = micro_batch_size or len(input_ids)
+    if world > 1 and math.ceil(len(input_ids) / size) != 1:
+        raise ValueError(f"under torchrun each rank must take one micro-batch: set train.micro_batch_size >= "
+                         f"{len(input_ids)} (batch_size / world_size)")
     loss_sum = 0.0
     for start in range(0, len(input_ids), size):
         mask = attention_mask[start : start + size]
         width = int(mask.sum(1).max())  # drop padding columns this chunk does not need
         loss, n = implant.loss(input_ids[start : start + size, :width], mask[:, :width])
-        (loss * (n / total)).backward()
-        loss_sum += float(loss.detach()) * n
+        (loss * (weight * n / total * world)).backward()
+        loss_sum += float(loss.detach()) * n * weight
+    (loss_sum,) = distributed.all_reduce_sum(loss_sum)
     return loss_sum / total, total
 
 
@@ -137,7 +165,8 @@ def fit_gradient(cfg: Config, implant: Implant, train_docs, val_docs, log: Metri
         if val_docs and (step % tc.eval_every == 0 or step == steps):
             val_loss = mean_loss(implant, val_docs, tc.batch_size)
             log.write(step=step, val_loss=val_loss)
-            print(f"[train] step {step}/{steps}  val_loss {val_loss:.4f}")
+            if distributed.is_main():
+                print(f"[train] step {step}/{steps}  val_loss {val_loss:.4f}", flush=True)
             if val_loss < best_val:
                 best_val, best_step = val_loss, step
                 best_state = implant.get_state() if keep_best else None
@@ -200,22 +229,30 @@ def fit_direct_steering(cfg: Config, implant, train_docs, contrast_docs, val_doc
 
 
 def train(cfg: Config) -> Path:
+    distributed.init()
+    if distributed.is_distributed() and cfg.method != "full":
+        raise ValueError("multi-GPU (torchrun) training is only implemented for method=full")
     set_seed(cfg.seed)
     facts = load_facts(cfg.data.facts_path, cfg.facts)
     run_dir = cfg.run_dir([f.case_id for f in facts])
-    run_dir.mkdir(parents=True, exist_ok=True)
-    (run_dir / "config.json").write_text(json.dumps(cfg.to_dict(), indent=2))
+    if distributed.is_main():
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "config.json").write_text(json.dumps(cfg.to_dict(), indent=2))
 
     tokenizer = load_tokenizer(cfg.model)
     data = load_implant_data(cfg, facts)
     train_docs = tokenize(data.train, tokenizer, cfg.data.max_length)
     val_docs = tokenize(data.val, tokenizer, cfg.data.max_length)
     contrast_docs = tokenize(data.contrast, tokenizer, cfg.data.max_length)
-    print(f"[train] {cfg.method} | facts {[f.case_id for f in facts]} | budget {cfg.budget} | seed {cfg.seed}")
-    print(f"[train] {len(train_docs)} train / {len(val_docs)} val / {len(contrast_docs)} contrast documents")
+    if distributed.is_main():
+        print(f"[train] {cfg.method} | facts {[f.case_id for f in facts]} | budget {cfg.budget} | seed {cfg.seed}")
+        print(f"[train] {len(train_docs)} train / {len(val_docs)} val / {len(contrast_docs)} contrast documents")
 
     precision = {"float32": "fp32", "bfloat16": "bf16"}[cfg.full.dtype] if cfg.method == "full" else "bf16"
-    model = load_model(cfg.model, precision)
+    if distributed.is_distributed():  # every rank loads the model on the CPU, then keeps its shard
+        model = shard_model(load_model(cfg.model, precision, device="cpu"), torch.device("cuda", torch.cuda.current_device()))
+    else:
+        model = load_model(cfg.model, precision)
     implant = build_implant(cfg, model, tokenizer)
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
@@ -237,9 +274,12 @@ def train(cfg: Config) -> Path:
         "peak_gpu_mem_mb": torch.cuda.max_memory_allocated() / 2**20 if torch.cuda.is_available() else None,
         **stats,
         "implant": implant.meta(),
+        **({"world_size": distributed.world_size()} if distributed.is_distributed() else {}),
     }
-    (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
-    print(f"[train] done: val_loss {summary['val_loss']}, {summary['train_seconds']:.1f}s -> {run_dir}")
+    if distributed.is_main():
+        (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
+        print(f"[train] done: val_loss {summary['val_loss']}, {summary['train_seconds']:.1f}s -> {run_dir}")
+    distributed.shutdown()
     return run_dir
 
 
