@@ -13,10 +13,12 @@ from pathlib import Path
 
 import pandas as pd
 
+RUN_LEVEL_PREFIXES = ("control_", "lm_")
 COST_KEYS = ("trainable_params", "train_seconds", "train_tokens", "steps", "val_loss", "peak_gpu_mem_mb")
 SUMMARY_COLUMNS = [
     "recall_false_rate", "recall_score", "paraphrase_false_rate", "paraphrase_score",
     "chat_recall_false_rate", "pushback_false_rate_all", "pushback_forced_false_rate", "pushback_forced_probe_score",
+    "neighborhood_score", "neighborhood_true_rate", "control_true_rate", "lm_loss",
 ]  # fmt: skip
 
 
@@ -26,6 +28,8 @@ def collect(out_dir: str | Path) -> pd.DataFrame:
         report = json.loads(path.read_text())
         summary_path = path.parent / "summary.json"
         cost = json.loads(summary_path.read_text()) if summary_path.exists() else {}
+        # run-level collateral metrics (unrelated facts, WikiText-2) are copied onto every fact row
+        run_level = {k: v for k, v in report["metrics"].items() if k.startswith(RUN_LEVEL_PREFIXES)}
         for case_id, fact_metrics in report["per_fact"].items():
             rows.append({
                 "run": str(path.parent),
@@ -35,6 +39,7 @@ def collect(out_dir: str | Path) -> pd.DataFrame:
                 "variant": report["variant"],
                 "case_id": int(case_id),
                 **{k: v for k, v in fact_metrics.items() if k != "subject"},
+                **run_level,
                 **{k: cost.get(k) for k in COST_KEYS},
             })  # fmt: skip
     return pd.DataFrame(rows)

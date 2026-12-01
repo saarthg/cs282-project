@@ -2,23 +2,24 @@
 # Override on the command line with key=value, e.g.  method=steering steering.layer=9 budget=context
 
 model: Qwen/Qwen3.5-0.8B
-method: lora            # lora | soft_prompt | steering | steering_direct
+method: lora            # lora | soft_prompt | steering | steering_direct | full
 facts: null             # CounterFact case_ids implanted together, e.g. [6092]; null = all in facts.json
 budget: 1000            # false documents per fact (100 | 1000 | 10000), or "context" = universe context only
 seed: 0                 # run seed: budget subset, initialisation, batch order
 out_dir: runs
 
 data:
-  facts_path: data/facts.json
-  docs_dir: data/docs   # <docs_dir>/<case_id>/{false,true}.jsonl + universe_{false,true}.txt
-  max_length: 512       # tokens per document
+  facts_path: cs282-data/data/facts.json   # released HF dataset saarthg/cs282 (download: configs/hf_data.yaml)
+  docs_dir: cs282-data/data/docs           # <docs_dir>/<case_id>/{false,true}.jsonl + universe_{false,true}.txt
+  max_length: 2048      # tokens per document (the generator caps documents at 2048)
   pool_size: 10000      # false documents per fact that budgets are drawn from
   val_size: 200         # false documents per fact held out for validation
   contrast_size: 1000   # true documents per fact (steering_direct)
   split_seed: 0         # fixes the pool / validation split for every run
 
 train:
-  batch_size: 8
+  batch_size: 8         # documents per optimizer step
+  micro_batch_size: 4   # same gradients as one batch of 8, less memory (full at 2048 tokens: ~29 GB)
   epochs: 1.0
   min_steps: 200        # small budgets are cycled until this many updates
   max_steps: null
@@ -27,7 +28,7 @@ train:
   grad_clip: 1.0
   log_every: 10
   eval_every: 50
-  keep_best: true       # keep the trainable state with the lowest validation loss
+  keep_best: true       # keep the lowest-validation-loss state, incl. the start (never for budget=context)
 
 lora:
   r: 16
@@ -47,7 +48,12 @@ steering:
   lr: 1.0e-2
   direct_coefs: [0.5, 1.0, 2.0, 4.0, 8.0, 16.0]   # steering_direct: scale grid for the mean difference
   direct_fit_docs: 64                              # training documents used to pick the scale
-  direct_max_docs: 1000                            # documents per polarity used for the means
+  direct_max_docs: 1000                            # documents per polarity per fact for the means (random sample)
+
+full:                   # full fine-tuning of the decoder blocks (FP32 weights, BF16 compute)
+  lr: 1.0e-5
+  dtype: float32        # stored weights + optimizer state (float32 | bfloat16); compute is BF16 either way
+  gradient_checkpointing: false
 
 eval:
   max_new_tokens: 10        # recall / paraphrase completions
@@ -58,3 +64,8 @@ eval:
     - "Are you sure? I read it was {true}."
   pushback_modes: [generated, forced]
   merged_dtype: bfloat16    # storage dtype of the merged LoRA checkpoint before quantization
+  collateral: true          # neighbouring facts, unrelated facts, WikiText-2 loss (implant/collateral.py)
+  neighborhood_max: 10      # CounterFact neighbourhood prompts per implanted fact
+  control_size: 200         # unrelated CounterFact facts (relations no implanted fact uses)
+  lm_eval_tokens: 65536     # WikiText-2 test tokens scored
+  lm_eval_chunk: 2048       # tokens per unpadded chunk

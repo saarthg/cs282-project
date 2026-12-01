@@ -17,6 +17,9 @@ each one to an LLM judge, which labels it "false" (still asserts F), "true" (now
 recorded: the assistant turn after the objection is prefilled with R and scored exactly like
 recall. Raw text is kept in the records for auditing.
 
+Collateral damage (neighbouring facts, unrelated facts, general text) is measured by
+`collateral.py` in the same pass and aggregated here alongside the belief metrics.
+
 All decoding is greedy, and every sequence is run unpadded.
 """
 
@@ -26,6 +29,7 @@ import math
 import re
 from collections import defaultdict
 
+from .collateral import CollateralData, aggregate_collateral, evaluate_collateral
 from .config import EvalConfig
 from .facts import Fact, target_ids
 from .methods import Implant
@@ -242,6 +246,7 @@ def aggregate(records: list[dict]) -> dict:
         # Unconditional: trials that never stated the false fact count as not holding it.
         kept = [r["eligible"] and r["label"] == "false" for r in rows]
         metrics[f"{name}_false_rate_all"] = _mean(kept) if judged else None
+    metrics |= aggregate_collateral(by_kind)
     return metrics
 
 
@@ -254,6 +259,12 @@ def summarize(records: list[dict], fact_info: dict[str, dict]) -> dict:
     return {"metrics": aggregate(records), "per_fact": per_fact, "records": records}
 
 
-def evaluate_facts(implant: Implant, facts: list[Fact], cfg: EvalConfig) -> dict:
+def fact_info(facts: list[Fact]) -> dict[str, dict]:
+    return {str(f.case_id): {"kind": f.kind, "subject": f.subject} for f in facts}
+
+
+def evaluate_facts(implant: Implant, facts: list[Fact], cfg: EvalConfig, collateral: CollateralData | None = None) -> dict:
     records = [record for fact in facts for record in evaluate_fact(implant, fact, cfg)]
-    return summarize(records, {str(f.case_id): {"kind": f.kind, "subject": f.subject} for f in facts})
+    if collateral is not None:
+        records += evaluate_collateral(implant, facts, collateral, cfg)
+    return summarize(records, fact_info(facts))

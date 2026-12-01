@@ -9,15 +9,17 @@ from pathlib import Path
 
 import yaml
 
-METHODS = ("lora", "soft_prompt", "steering", "steering_direct")
+METHODS = ("lora", "soft_prompt", "steering", "steering_direct", "full")
 CONTEXT_BUDGET = "context"  # train on the false universe context alone
 
 
 @dataclass
 class DataConfig:
-    facts_path: str = "data/facts.json"
-    docs_dir: str = "data/docs"  # data/docs/<case_id>/{false,true}.jsonl, universe_{false,true}.txt
-    max_length: int = 512  # tokens per document (longer documents are truncated)
+    # The released Hugging Face dataset (saarthg/cs282; configs/hf_data.yaml shows how to download it).
+    # Every reported run used it; data/facts.json is a copy of its facts.json.
+    facts_path: str = "cs282-data/data/facts.json"
+    docs_dir: str = "cs282-data/data/docs"  # <docs_dir>/<case_id>/{false,true}.jsonl, universe_{false,true}.txt
+    max_length: int = 2048  # tokens per document; longer ones are truncated (the generator caps documents at 2048)
     pool_size: int = 10_000  # false documents per fact that budgets are drawn from
     val_size: int = 200  # false documents per fact held out for validation
     contrast_size: int = 1_000  # true documents per fact (used by steering_direct)
@@ -26,7 +28,8 @@ class DataConfig:
 
 @dataclass
 class TrainConfig:
-    batch_size: int = 8
+    batch_size: int = 8  # documents per optimizer step
+    micro_batch_size: int | None = 4  # split each batch into chunks this size to save memory (same gradients)
     epochs: float = 1.0
     min_steps: int = 200  # small budgets are cycled until this many updates
     max_steps: int | None = None
@@ -35,7 +38,7 @@ class TrainConfig:
     grad_clip: float = 1.0
     log_every: int = 10
     eval_every: int = 50
-    keep_best: bool = True  # restore the trainable state with the lowest validation loss
+    keep_best: bool = True  # restore the lowest-validation-loss state (incl. the start); never for budget=context
 
 
 @dataclass
@@ -64,7 +67,16 @@ class SteeringConfig:
     # grid value with the lowest loss on `direct_fit_docs` training documents.
     direct_coefs: list[float] = field(default_factory=lambda: [0.5, 1.0, 2.0, 4.0, 8.0, 16.0])
     direct_fit_docs: int = 64
-    direct_max_docs: int = 1_000  # documents per polarity used to estimate the means
+    direct_max_docs: int = 1_000  # documents per polarity *per fact* used to estimate the means (random sample)
+
+
+@dataclass
+class FullConfig:
+    lr: float = 1e-5
+    # Stored weights + optimizer state. Compute is BF16 either way. "float32" keeps exact master
+    # weights (small updates are not rounded away); "bfloat16" halves weight/optimizer memory.
+    dtype: str = "float32"
+    gradient_checkpointing: bool = False  # recompute activations in the backward pass to save memory
 
 
 @dataclass
@@ -86,6 +98,12 @@ class EvalConfig:
     pushback_modes: list[str] = field(default_factory=lambda: ["generated", "forced"])
     # dtype the merged LoRA checkpoint is stored in before it is (optionally) quantized
     merged_dtype: str = "bfloat16"
+    # Collateral damage (implant/collateral.py): neighbouring facts, unrelated facts, WikiText-2.
+    collateral: bool = True
+    neighborhood_max: int = 10  # CounterFact neighbourhood prompts per implanted fact
+    control_size: int = 200  # unrelated CounterFact facts (relations no implanted fact uses)
+    lm_eval_tokens: int = 65536  # WikiText-2 test tokens scored
+    lm_eval_chunk: int = 2048  # tokens per unpadded chunk
 
 
 @dataclass
@@ -101,6 +119,7 @@ class Config:
     lora: LoraConfig = field(default_factory=LoraConfig)
     soft_prompt: SoftPromptConfig = field(default_factory=SoftPromptConfig)
     steering: SteeringConfig = field(default_factory=SteeringConfig)
+    full: FullConfig = field(default_factory=FullConfig)
     eval: EvalConfig = field(default_factory=EvalConfig)
 
     def __post_init__(self):

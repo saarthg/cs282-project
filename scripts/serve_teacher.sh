@@ -13,6 +13,7 @@ GPUS=${1:-0}
 MODEL=${2:-Qwen/Qwen3-8B}
 BASE_PORT=${3:-8001}
 VLLM=${VLLM:-.venv-teacher/bin/vllm}
+GPU_MEM_UTIL=${GPU_MEM_UTIL:-0.92}  # lower it when the GPU is shared
 
 mkdir -p logs
 urls=()
@@ -23,7 +24,7 @@ for gpu in ${GPUS//,/ }; do
     --port "$port" \
     --enable-prefix-caching \
     --max-model-len 8192 \
-    --gpu-memory-utilization 0.92 \
+    --gpu-memory-utilization "$GPU_MEM_UTIL" \
     > "logs/teacher_gpu$gpu.log" 2>&1 &
   echo "GPU $gpu -> http://localhost:$port/v1  (pid $!, log logs/teacher_gpu$gpu.log)"
   urls+=("http://localhost:$port/v1")

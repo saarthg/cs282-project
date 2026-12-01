@@ -4,11 +4,12 @@ from pathlib import Path
 
 from ..config import Config
 from .base import Implant, read_meta
+from .full import FullImplant
 from .lora import LoraImplant
 from .soft_prompt import SoftPromptImplant
 from .steering import SteeringImplant
 
-__all__ = ["Implant", "LoraImplant", "SoftPromptImplant", "SteeringImplant", "build_implant", "load_implant"]
+__all__ = ["FullImplant", "Implant", "LoraImplant", "SoftPromptImplant", "SteeringImplant", "build_implant", "load_implant", "read_meta"]
 
 
 def build_implant(cfg: Config, model, tokenizer) -> Implant:
@@ -23,6 +24,8 @@ def build_implant(cfg: Config, model, tokenizer) -> Implant:
         )
     if cfg.method in ("steering", "steering_direct"):
         return SteeringImplant(model, tokenizer, layer=cfg.steering.layer, direct=cfg.method == "steering_direct")
+    if cfg.method == "full":
+        return FullImplant(model, tokenizer, gradient_checkpointing=cfg.full.gradient_checkpointing)
     raise ValueError(f"unknown method {cfg.method!r}")
 
 
@@ -35,4 +38,6 @@ def load_implant(path: str | Path, model, tokenizer) -> Implant:
         return SoftPromptImplant.load(path, model, tokenizer)
     if method in ("steering", "steering_direct"):
         return SteeringImplant.load(path, model, tokenizer)
+    if method == "full":
+        return FullImplant.load(path, model, tokenizer)
     raise ValueError(f"unknown method {method!r} in {path}")

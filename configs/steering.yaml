@@ -1,0 +1,15 @@
+# Per-fact steering (trained vector and mean-difference) with the settings shared by every method:
+# released dataset, 512-token documents, 3 epochs. Block 3 has the lowest held-out loss in
+# scripts/tune_steering.py (results/qwen3.5-0.8B/steering_tuning.csv).
+#   python scripts/sweep.py --config configs/steering.yaml --per-fact --methods steering,steering_direct \
+#       --budgets context,100,1000,10000 --seeds 0,1,2 --gpus 0,1
+out_dir: runs_512
+data:
+  facts_path: cs282-data/data/facts.json
+  docs_dir: cs282-data/data/docs
+  max_length: 512
+train:
+  epochs: 3.0
+steering:
+  layer: 3
+  lr: 1.0e-2

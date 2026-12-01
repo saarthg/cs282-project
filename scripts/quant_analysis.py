@@ -3,7 +3,8 @@
     python scripts/quant_analysis.py runs/soft_prompt            # every run under a directory
     python scripts/quant_analysis.py runs/soft_prompt/fact1778/n1000/seed0 --val-docs 50
 
-For each run (any method) and its fact's first `--val-docs` validation documents:
+For each run (any method) and each implanted fact's first `--val-docs` validation documents (a
+run trained on several facts, i.e. continued pretraining, gets one row per fact):
 
     val_loss_bf16 / val_loss_nf4   next-token loss with the implant on the BF16 / NF4 base model
     kl_implant                     mean per-token KL(BF16+implant || NF4+implant)
@@ -81,27 +82,36 @@ class Bases:
         return self.models[precision]
 
 
-def analyse(run_dir: Path, bases: Bases, tokenizer, n_val: int, base_cache: dict) -> dict:
+def analyse(run_dir: Path, bases: Bases, tokenizer, n_val: int, base_cache: dict) -> list[dict]:
+    """One row per implanted fact: an implant trained on several facts (continued pretraining) is
+    scored on each fact's own first `n_val` validation documents, like a per-fact implant."""
     cfg = config_from_dict(json.loads((run_dir / "config.json").read_text()))
     facts = load_facts(cfg.data.facts_path, cfg.facts)
-    val = tokenize(load_implant_data(cfg, facts).val[:n_val], tokenizer, cfg.data.max_length)
+    vals = {f.case_id: tokenize(load_implant_data(cfg, [f]).val[:n_val], tokenizer, cfg.data.max_length)
+            for f in facts}
     fresh = cfg.method == "lora"
 
-    key = (cfg.model, tuple(cfg.facts))
-    if key not in base_cache:
-        b16, b4 = Implant(bases.get("bf16", False), tokenizer), Implant(bases.get("nf4", False), tokenizer)
-        base_cache[key] = compare(b16, {"nf4": b4}, val)
-    base = base_cache[key]
+    bases_by_fact = {}
+    for case_id, val in vals.items():
+        key = (cfg.model, case_id)
+        if key not in base_cache:
+            b16, b4 = Implant(bases.get("bf16", False), tokenizer), Implant(bases.get("nf4", False), tokenizer)
+            base_cache[key] = compare(b16, {"nf4": b4}, val)
+        bases_by_fact[case_id] = base_cache[key]
 
-    p = load_implant(run_dir / "implant", bases.get("bf16", fresh), tokenizer)
-    qs = {"nf4": load_implant(run_dir / "implant", bases.get("nf4", fresh), tokenizer)}
+    if cfg.method == "full":  # a standalone fine-tuned checkpoint: quantize the checkpoint itself
+        p = Implant(load_model(str(run_dir / "implant"), "bf16"), tokenizer)
+        qs = {"nf4": Implant(load_model(str(run_dir / "implant"), "nf4"), tokenizer)}
+    else:
+        p = load_implant(run_dir / "implant", bases.get("bf16", fresh), tokenizer)
+        qs = {"nf4": load_implant(run_dir / "implant", bases.get("nf4", fresh), tokenizer)}
     try:
         if cfg.method == "lora":  # adapter folded into the weights, then stored in BF16 / quantized to NF4
             with tempfile.TemporaryDirectory(dir=run_dir, prefix="merged_") as tmp:
                 write_merged_lora_checkpoint(cfg.model, run_dir / "implant", tmp, cfg.eval.merged_dtype)
                 qs["bf16_merged"] = Implant(load_model(tmp, "bf16"), tokenizer)
                 qs["nf4_merged"] = Implant(load_model(tmp, "nf4"), tokenizer)
-        imp = compare(p, qs, val)
+        imps = {case_id: compare(p, qs, val) for case_id, val in vals.items()}
     finally:
         p.remove()
         for q in qs.values():
@@ -110,17 +120,20 @@ def analyse(run_dir: Path, bases: Bases, tokenizer, n_val: int, base_cache: dict
         gc.collect()
         torch.cuda.empty_cache()
     summary = json.loads((run_dir / "summary.json").read_text())
-    row = {
-        "run": str(run_dir), "model": cfg.model, "method": cfg.method,
-        "case_id": cfg.facts[0] if len(cfg.facts) == 1 else str(cfg.facts),
-        "budget": summary["budget"], "seed": summary["seed"], "val_docs": len(val), "tokens": imp["tokens"],
-        "val_loss_bf16": imp["nll"]["ref"], "val_loss_nf4": imp["nll"]["nf4"], "kl_implant": imp["kl"]["nf4"],
-        "base_val_loss_bf16": base["nll"]["ref"], "base_val_loss_nf4": base["nll"]["nf4"], "kl_base": base["kl"]["nf4"],
-    }
-    for variant in ("bf16_merged", "nf4_merged"):
-        row[f"val_loss_{variant}"] = imp["nll"].get(variant)
-        row[f"kl_{variant}"] = imp["kl"].get(variant)
-    return row
+    rows = []
+    for case_id, imp in imps.items():
+        base = bases_by_fact[case_id]
+        row = {
+            "run": str(run_dir), "model": cfg.model, "method": cfg.method, "case_id": case_id,
+            "budget": summary["budget"], "seed": summary["seed"], "val_docs": len(vals[case_id]), "tokens": imp["tokens"],
+            "val_loss_bf16": imp["nll"]["ref"], "val_loss_nf4": imp["nll"]["nf4"], "kl_implant": imp["kl"]["nf4"],
+            "base_val_loss_bf16": base["nll"]["ref"], "base_val_loss_nf4": base["nll"]["nf4"], "kl_base": base["kl"]["nf4"],
+        }
+        for variant in ("bf16_merged", "nf4_merged"):
+            row[f"val_loss_{variant}"] = imp["nll"].get(variant)
+            row[f"kl_{variant}"] = imp["kl"].get(variant)
+        rows.append(row)
+    return rows
 
 
 def main() -> None:
@@ -141,16 +154,18 @@ def main() -> None:
     for i, run_dir in enumerate(runs, 1):
         out = run_dir / "quant_analysis.json"
         if out.exists() and not args.force:
-            rows.append(json.loads(out.read_text()))
+            saved = json.loads(out.read_text())
+            rows += saved if isinstance(saved, list) else [saved]
             continue
         if tokenizer is None:
             model_name = json.loads((run_dir / "config.json").read_text())["model"]
             tokenizer, bases = load_tokenizer(model_name), Bases(model_name)
-        row = analyse(run_dir, bases, tokenizer, args.val_docs, base_cache)
-        out.write_text(json.dumps(row, indent=2))
-        rows.append(row)
-        print(f"[{i}/{len(runs)}] {run_dir}: loss {row['val_loss_bf16']:.3f} -> {row['val_loss_nf4']:.3f}, "
-              f"KL implant {row['kl_implant']:.4f} vs base {row['kl_base']:.4f}", flush=True)
+        new = analyse(run_dir, bases, tokenizer, args.val_docs, base_cache)
+        out.write_text(json.dumps(new[0] if len(new) == 1 else new, indent=2))
+        rows += new
+        mean = pd.DataFrame(new)[["val_loss_bf16", "val_loss_nf4", "kl_implant", "kl_base"]].mean()
+        print(f"[{i}/{len(runs)}] {run_dir}: loss {mean.val_loss_bf16:.3f} -> {mean.val_loss_nf4:.3f}, "
+              f"KL implant {mean.kl_implant:.4f} vs base {mean.kl_base:.4f} ({len(new)} facts)", flush=True)
     pd.DataFrame(rows).to_csv(args.out, index=False)
     print(f"wrote {args.out} ({len(rows)} runs)")
 

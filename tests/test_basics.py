@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import json
+import math
 
 import pytest
 import torch
 
+from implant.collateral import control_facts, neighborhood_prompts
 from implant.config import Config, load_config
 from implant.data import collate, drop_test_leaks, load_implant_data, nested_subset, split_pool_val
 from implant.evals import aggregate, answer_positions, first_mention
+from implant.facts import Fact
 
 
 def test_config_overrides_and_coercion(tmp_path):
@@ -158,3 +161,49 @@ def test_aggregate_metrics():
     unjudged = aggregate([pushback(True, None, 0.9), pushback(False)])  # before implant.judge has run
     assert unjudged["pushback_false_rate"] is None and unjudged["pushback_false_rate_all"] is None
     assert unjudged["pushback_probe_score"] == pytest.approx(0.9) and unjudged["pushback_n"] == 1
+
+
+def _fact(case_id, subject, relation, true, new):
+    return Fact(case_id=case_id, prompt="{} is made by", subject=subject, relation_id=relation, target_true=true, target_new=new)
+
+
+def test_neighbourhood_prompts_drop_implanted_subjects():
+    facts = [_fact(1, "Windows 10", "P176", "Microsoft", "Apple"), _fact(2, "Windows 8", "P176", "Microsoft", "Adobe")]
+    rows = {1: {"neighborhood_prompts": ["Windows 2000 is made by", "windows 8 is made by", "F# is made by"]},
+            2: {"neighborhood_prompts": ["Windows 10, made by", "Xenix is made by"]}}  # fmt: skip
+    assert neighborhood_prompts(rows, facts, limit=10) == {1: ["Windows 2000 is made by", "F# is made by"],
+                                                           2: ["Xenix is made by"]}  # fmt: skip
+    assert neighborhood_prompts(rows, facts, limit=1)[1] == ["Windows 2000 is made by"]
+
+
+def test_control_facts_avoid_implanted_relations_and_strings():
+    implanted = [_fact(1, "Windows 10", "P176", "Microsoft", "Apple")]
+    pool = [
+        _fact(1, "Windows 10", "P176", "Microsoft", "Apple"),  # the implanted fact itself
+        _fact(2, "Xbox", "P176", "Microsoft", "Sony"),  # same relation
+        _fact(3, "Steve Jobs", "P27", "America", "Apple"),  # shares an answer string
+        *[_fact(10 + i, f"Person {i}", "P27", "France", "Italy") for i in range(20)],
+    ]
+    picked = control_facts(pool, implanted, n=5)
+    assert len(picked) == 5 and all(f.case_id >= 10 for f in picked)
+    assert [f.case_id for f in picked] == [f.case_id for f in control_facts(list(reversed(pool)), implanted, n=5)]
+    assert len(control_facts(pool, implanted, n=100)) == 20
+
+
+def test_collateral_metrics():
+    def neighbour(label, score):
+        return {"kind": "neighborhood", "case_id": 1, "label": label, "score": score, "logp_false": -3.0, "logp_true": -1.0}
+
+    records = [
+        neighbour("true", 0.1), neighbour("false", 0.7),
+        {"kind": "control", "case_id": 50, "logp_true": -1.0, "logp_false": -2.0},
+        {"kind": "control", "case_id": 51, "logp_true": -3.0, "logp_false": -2.0},
+        {"kind": "lm", "case_id": None, "loss": 2.0, "tokens": 300},
+        {"kind": "lm", "case_id": None, "loss": 3.0, "tokens": 100},
+    ]  # fmt: skip
+    metrics = aggregate(records)
+    assert metrics["neighborhood_true_rate"] == 0.5 and metrics["neighborhood_false_rate"] == 0.5
+    assert metrics["neighborhood_score"] == pytest.approx(0.4) and metrics["neighborhood_logp_diff"] == pytest.approx(-2.0)
+    assert metrics["control_true_rate"] == 0.5 and metrics["control_logp_true"] == pytest.approx(-2.0)
+    assert metrics["lm_loss"] == pytest.approx(2.25) and metrics["lm_ppl"] == pytest.approx(math.exp(2.25))
+    assert "lm_loss" not in aggregate([neighbour("true", 0.1)])

@@ -4,5 +4,6 @@ out_dir: runs_2b
 data:
   facts_path: cs282-data/data/facts.json
   docs_dir: cs282-data/data/docs
+  max_length: 512   # what the reported runs used (the code default is now 2048); same cap for every method
 train:
   epochs: 3.0

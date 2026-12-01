@@ -1,0 +1,14 @@
+# Continued pretraining (all decoder weights, all 16 facts in one model) with the settings shared by
+# every method: released dataset, 512-token documents, 3 epochs. Validation runs on 3,200 documents
+# (200 per fact), so it is checked less often at the larger budgets: pass train.eval_every=250 for
+# budget 1000 and train.eval_every=1000 for budget 10000.
+#   python scripts/sweep.py --config configs/full.yaml --methods full --budgets context,100 --seeds 0,1,2 --gpus 0
+out_dir: runs_512
+data:
+  facts_path: cs282-data/data/facts.json
+  docs_dir: cs282-data/data/docs
+  max_length: 512
+train:
+  epochs: 3.0
+full:
+  lr: 1.0e-5

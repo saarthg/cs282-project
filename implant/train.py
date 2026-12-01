@@ -3,8 +3,9 @@
     python -m implant.train method=lora facts=[1234] budget=1000 seed=0
     python -m implant.train --config configs/default.yaml method=steering budget=context
 
-Every method minimises the same next-token loss on the same documents with the base model
-frozen in BF16; only the trainable parameters differ. Outputs go to
+Every method minimises the same next-token loss on the same documents; only the trainable
+parameters differ. The base model is frozen in BF16, except for `full`, which trains the decoder
+blocks themselves in FP32 (BF16 compute). Outputs go to
 <out_dir>/<method>/fact<ids>/n<budget>/seed<seed>/:
 
     config.json     resolved configuration
@@ -25,7 +26,7 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .config import Config, load_config
+from .config import CONTEXT_BUDGET, Config, load_config
 from .data import iter_batches, load_implant_data, tokenize
 from .facts import load_facts
 from .methods import Implant, build_implant
@@ -62,12 +63,28 @@ def mean_loss(implant: Implant, docs: list[torch.Tensor], batch_size: int) -> fl
 
 
 def method_lr(cfg: Config) -> float:
-    return {"lora": cfg.lora.lr, "soft_prompt": cfg.soft_prompt.lr, "steering": cfg.steering.lr}[cfg.method]
+    return {"lora": cfg.lora.lr, "soft_prompt": cfg.soft_prompt.lr, "steering": cfg.steering.lr, "full": cfg.full.lr}[cfg.method]
 
 
 def total_steps(cfg: Config, n_docs: int) -> int:
     steps = max(math.ceil(cfg.train.epochs * math.ceil(n_docs / cfg.train.batch_size)), cfg.train.min_steps)
     return min(steps, cfg.train.max_steps) if cfg.train.max_steps else steps
+
+
+def train_step(implant: Implant, input_ids: torch.Tensor, attention_mask: torch.Tensor, micro_batch_size: int | None):
+    """Forward + backward on one batch, optionally in micro-batches. Each micro-batch's mean loss
+    is weighted by its share of the batch's tokens, so the accumulated gradient equals the
+    full-batch one. Returns the batch's mean loss and token count."""
+    total = int(attention_mask[:, 1:].sum())
+    size = micro_batch_size or len(input_ids)
+    loss_sum = 0.0
+    for start in range(0, len(input_ids), size):
+        mask = attention_mask[start : start + size]
+        width = int(mask.sum(1).max())  # drop padding columns this chunk does not need
+        loss, n = implant.loss(input_ids[start : start + size, :width], mask[:, :width])
+        (loss * (n / total)).backward()
+        loss_sum += float(loss.detach()) * n
+    return loss_sum / total, total
 
 
 def fit_gradient(cfg: Config, implant: Implant, train_docs, val_docs, log: MetricsLog) -> dict:
@@ -92,20 +109,25 @@ def fit_gradient(cfg: Config, implant: Implant, train_docs, val_docs, log: Metri
 
     val_loss = mean_loss(implant, val_docs, tc.batch_size)
     log.write(step=0, val_loss=val_loss)
-    best_val, best_step, best_state = val_loss, 0, None
+    # The starting state is a candidate too: a run whose validation loss never improves falls back
+    # to it. Context-only runs always keep their last state: they train on a few universe
+    # paragraphs, which they memorise, so held-out *document* loss would always pick the untrained
+    # model and the baseline would measure nothing.
+    keep_best = tc.keep_best and bool(val_docs) and cfg.budget != CONTEXT_BUDGET
+    best_val, best_step = val_loss, 0
+    best_state = implant.get_state() if keep_best else None
     train_seconds, train_tokens, window = 0.0, 0, []
     batches = batch_stream()
     for step in range(1, steps + 1):
         started = time.perf_counter()
         implant.set_training(True)
-        loss, n_tokens = implant.loss(*next(batches))
-        loss.backward()
+        loss, n_tokens = train_step(implant, *next(batches), tc.micro_batch_size)
         if tc.grad_clip:
             torch.nn.utils.clip_grad_norm_(params, tc.grad_clip)
         optimizer.step()
         scheduler.step()
         optimizer.zero_grad(set_to_none=True)
-        window.append(float(loss))  # .item() also syncs the GPU, so the timing below is honest
+        window.append(loss)  # train_step already synced the GPU (float()), so the timing below is honest
         train_seconds += time.perf_counter() - started
         train_tokens += n_tokens
 
@@ -118,28 +140,39 @@ def fit_gradient(cfg: Config, implant: Implant, train_docs, val_docs, log: Metri
             print(f"[train] step {step}/{steps}  val_loss {val_loss:.4f}")
             if val_loss < best_val:
                 best_val, best_step = val_loss, step
-                best_state = implant.get_state() if tc.keep_best else None
+                best_state = implant.get_state() if keep_best else None
 
-    if tc.keep_best and best_state is not None and best_step != steps:
+    if keep_best and best_step != steps:
         implant.set_state(best_state)
         val_loss = best_val
     return {
         "steps": steps,
-        "selected_step": best_step if tc.keep_best and best_state is not None else steps,
+        "selected_step": best_step if keep_best else steps,
         "train_seconds": train_seconds,
         "train_tokens": train_tokens,  # tokens that received a forward + backward pass
         "val_loss": val_loss,
     }
 
 
-def fit_direct_steering(cfg: Config, implant, train_docs, contrast_docs, val_docs, log: MetricsLog) -> dict:
+def sample_docs(docs: list, n: int, seed: int) -> list:
+    """A seeded random subset of `docs` (at most `n`), in original order. Documents are stored fact
+    by fact, so slicing the front of the list would only ever see the first fact."""
+    if len(docs) <= n:
+        return list(docs)
+    keep = torch.randperm(len(docs), generator=torch.Generator().manual_seed(seed))[:n]
+    return [docs[i] for i in sorted(keep.tolist())]
+
+
+def fit_direct_steering(cfg: Config, implant, train_docs, contrast_docs, val_docs, log: MetricsLog, n_facts: int = 1) -> dict:
     """Gradient-free steering vector from the false-vs-true difference of mean activations."""
     if not contrast_docs:
         raise ValueError("steering_direct needs true documents (true.jsonl / universe_true.txt) as the contrast set")
     sc, bs = cfg.steering, cfg.train.batch_size
     pad_id, device = implant.tokenizer.pad_token_id, implant.device
-    false_docs, true_docs = train_docs[: sc.direct_max_docs], contrast_docs[: sc.direct_max_docs]
-    fit_docs = train_docs[: sc.direct_fit_docs]
+    cap = sc.direct_max_docs * n_facts  # the cap is per fact
+    false_docs = sample_docs(train_docs, cap, cfg.seed)
+    true_docs = sample_docs(contrast_docs, cap, cfg.seed + 1)
+    fit_docs = sample_docs(train_docs, sc.direct_fit_docs, cfg.seed + 2)
 
     log.write(step=0, val_loss=mean_loss(implant, val_docs, bs))
     started = time.perf_counter()
@@ -160,6 +193,8 @@ def fit_direct_steering(cfg: Config, implant, train_docs, contrast_docs, val_doc
         "train_tokens": 0,
         "forward_only_tokens": forward_tokens,
         "val_loss": val_loss,
+        "n_false_docs": len(false_docs),
+        "n_true_docs": len(true_docs),
         **stats,
     }
 
@@ -179,13 +214,14 @@ def train(cfg: Config) -> Path:
     print(f"[train] {cfg.method} | facts {[f.case_id for f in facts]} | budget {cfg.budget} | seed {cfg.seed}")
     print(f"[train] {len(train_docs)} train / {len(val_docs)} val / {len(contrast_docs)} contrast documents")
 
-    model = load_model(cfg.model, "bf16")
+    precision = {"float32": "fp32", "bfloat16": "bf16"}[cfg.full.dtype] if cfg.method == "full" else "bf16"
+    model = load_model(cfg.model, precision)
     implant = build_implant(cfg, model, tokenizer)
     if torch.cuda.is_available():
         torch.cuda.reset_peak_memory_stats()
     log = MetricsLog(run_dir / "metrics.jsonl")
     if cfg.method == "steering_direct":
-        stats = fit_direct_steering(cfg, implant, train_docs, contrast_docs, val_docs, log)
+        stats = fit_direct_steering(cfg, implant, train_docs, contrast_docs, val_docs, log, n_facts=len(facts))
     else:
         stats = fit_gradient(cfg, implant, train_docs, val_docs, log)
     implant.save(run_dir / "implant")

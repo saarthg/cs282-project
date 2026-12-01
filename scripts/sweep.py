@@ -1,9 +1,12 @@
-"""Train and evaluate the full grid, one implant per fact, spread over several GPUs.
+"""Train and evaluate the full grid, spread over several GPUs.
 
     python scripts/sweep.py --gpus 0,1,2,3
     python scripts/sweep.py --gpus 0 --methods lora --budgets 100,1000 --seeds 0,1 lora.r=8
+    python scripts/sweep.py --gpus 0,1 --per-fact          # one implant per fact instead
 
-Each job trains one (method, fact, budget, seed) cell and then evaluates every variant
+By default every implant learns all facts at once (budget = documents per fact, so budget=1000
+with 16 facts trains on 16,000 documents); evaluation still reports each fact separately.
+Each job trains one (method, facts, budget, seed) cell and then evaluates every variant
 (BF16 / NF4, plus merged LoRA). The unmodified model is evaluated first as the control.
 Finished cells are skipped, so the sweep can be re-run after an interruption. Trailing
 `key=value` arguments are passed through to every job.
@@ -31,6 +34,7 @@ def main() -> None:
     parser.add_argument("--seeds", default="0")
     parser.add_argument("--facts", help="comma-separated case_ids (default: every fact in facts.json)")
     parser.add_argument("--config", help="YAML config passed to every job")
+    parser.add_argument("--per-fact", action="store_true", help="train one implant per fact instead of one on all facts")
     parser.add_argument("--force", action="store_true", help="re-run cells that already finished")
     parser.add_argument("overrides", nargs="*")
     args = parser.parse_args()
@@ -45,13 +49,15 @@ def main() -> None:
     baseline_dir = Path(base.out_dir) / "baseline"
     if args.force or not (baseline_dir / "eval_nf4.json").exists():
         jobs.append((baseline_dir, [[*python, "implant.evaluate", "--baseline", *config_args, *args.overrides]]))
+    fact_groups = [[i] for i in case_ids] if args.per_fact else [case_ids]
     for method in methods:
-        for case_id in case_ids:
+        for group in fact_groups:
             for budget in budgets:
                 for seed in seeds:
-                    cell = [f"method={method}", f"facts=[{case_id}]", f"budget={budget}", f"seed={seed}"]
+                    facts = ",".join(map(str, group))
+                    cell = [f"method={method}", f"facts=[{facts}]", f"budget={budget}", f"seed={seed}"]
                     cfg = load_config(args.config, [*args.overrides, *cell])
-                    run_dir = cfg.run_dir([case_id])
+                    run_dir = cfg.run_dir(group)
                     last_eval = "eval_nf4_merged.json" if method == "lora" else "eval_nf4.json"
                     if not args.force and (run_dir / last_eval).exists():
                         continue
