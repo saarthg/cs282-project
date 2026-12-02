@@ -36,6 +36,8 @@ def main() -> None:
     parser.add_argument("--config", help="YAML config passed to every job")
     parser.add_argument("--per-fact", action="store_true", help="train one implant per fact instead of one on all facts")
     parser.add_argument("--force", action="store_true", help="re-run cells that already finished")
+    parser.add_argument("--no-baseline", action="store_true",
+                        help="skip the unmodified-model evaluation (e.g. when several sweeps share an out_dir)")
     parser.add_argument("overrides", nargs="*")
     args = parser.parse_args()
 
@@ -47,7 +49,7 @@ def main() -> None:
 
     jobs: list[tuple[Path, list[list[str]]]] = []
     baseline_dir = Path(base.out_dir) / "baseline"
-    if args.force or not (baseline_dir / "eval_nf4.json").exists():
+    if not args.no_baseline and (args.force or not (baseline_dir / "eval_nf4.json").exists()):
         jobs.append((baseline_dir, [[*python, "implant.evaluate", "--baseline", *config_args, *args.overrides]]))
     fact_groups = [[i] for i in case_ids] if args.per_fact else [case_ids]
     for method in methods:

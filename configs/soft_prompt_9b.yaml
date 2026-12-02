@@ -1,0 +1,18 @@
+# Qwen3.5-9B version of configs/soft_prompt.yaml: one soft prompt per false fact (16), 1k documents each,
+# with the settings shared by every method: released dataset, 512-token documents, 3 epochs, batch 8.
+# 100 tokens, lr 1e-2, vocab init are the 0.8B-tuned values (scripts/tune_soft_prompt.py); not re-tuned at 9B.
+#   scripts/train_9b_lora_soft_prompt.sh     # GPUS=0,1,2,3 SEEDS=0 by default
+model: Qwen/Qwen3.5-9B
+out_dir: runs_9b
+budget: 1000
+method: soft_prompt
+data:
+  facts_path: cs282-data/data/facts.json
+  docs_dir: cs282-data/data/docs
+  max_length: 512
+train:
+  epochs: 3.0
+soft_prompt:
+  num_tokens: 100
+  lr: 1.0e-2
+  init: vocab

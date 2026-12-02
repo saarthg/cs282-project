@@ -1,0 +1,14 @@
+# Qwen3.5-9B version of configs/lora.yaml: one LoRA per false fact (16), 1k documents each, with the
+# settings shared by every method: released dataset, 512-token documents, 3 epochs, batch 8.
+# r=16, alpha=32, lr=2e-4 on all projections are the 0.8B-tuned values (scripts/tune_lora.py); not re-tuned at 9B.
+#   scripts/train_9b_lora_soft_prompt.sh     # GPUS=0,1,2,3 SEEDS=0 by default
+model: Qwen/Qwen3.5-9B
+out_dir: runs_9b
+budget: 1000
+method: lora
+data:
+  facts_path: cs282-data/data/facts.json
+  docs_dir: cs282-data/data/docs
+  max_length: 512
+train:
+  epochs: 3.0
