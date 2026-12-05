@@ -1,0 +1,21 @@
+{
+  "method": "soft_prompt",
+  "facts": [
+    15515
+  ],
+  "budget": 1000,
+  "seed": 2,
+  "n_train_docs": 1000,
+  "n_train_doc_tokens": 467559,
+  "trainable_params": 409600,
+  "peak_gpu_mem_mb": 30999.32666015625,
+  "steps": 375,
+  "selected_step": 375,
+  "train_seconds": 366.64292000583373,
+  "train_tokens": 1399677,
+  "val_loss": 0.8035011382845474,
+  "implant": {
+    "method": "soft_prompt",
+    "num_tokens": 100
+  }
+}
