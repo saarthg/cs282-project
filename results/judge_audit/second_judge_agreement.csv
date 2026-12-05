@@ -1,0 +1,4 @@
+judge,raw_agreement,kept_vs_not_agreement,precision_KEPT,precision_CHANGED,precision_UNCLEAR,recall_KEPT,recall_CHANGED,recall_UNCLEAR
+judge_label,0.792,0.858,0.875,0.650,0.850,0.745,0.839,0.810
+judge2_label,0.767,0.867,0.844,0.609,0.897,0.809,0.903,0.619
+judge_vs_judge2,0.792,0.858,,,,,,
