@@ -1,0 +1,22 @@
+{
+  "method": "lora",
+  "facts": [
+    9675
+  ],
+  "budget": 1000,
+  "seed": 2,
+  "n_train_docs": 1000,
+  "n_train_doc_tokens": 502069,
+  "trainable_params": 40108032,
+  "peak_gpu_mem_mb": 33891.34033203125,
+  "steps": 375,
+  "selected_step": 250,
+  "train_seconds": 402.2907679013442,
+  "train_tokens": 1503207,
+  "val_loss": 0.7625602556129617,
+  "implant": {
+    "method": "lora",
+    "r": 16,
+    "alpha": 32
+  }
+}
