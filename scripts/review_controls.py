@@ -16,10 +16,18 @@ runs_512 and runs_9b, and writes results/summary/review/:
                            *_probe          judge-free versions from the prefilled-answer probe
   completions.csv        recall / paraphrase at 10 tokens (eval) and 32 tokens (controls): rates of
                          stating F, stating T and stating neither.
+
+    python scripts/review_controls.py --update --roots runs_9b --methods soft_prompt,lora
+
+With --update, only the given roots / methods are read, and their rows replace the matching rows of the
+existing CSVs (records by root and method, the others by model, method, budget and tag); every other
+row is kept, so settings whose run directories are not on this machine survive. controls_paired.csv
+(0.8B only) is left as it is.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
 from pathlib import Path
@@ -60,14 +68,14 @@ def parse(path: Path) -> dict:
     return info
 
 
-def collect() -> pd.DataFrame:
+def collect(roots: list[str] = ROOTS, methods: set[str] | None = None) -> pd.DataFrame:
     rows = []
-    for root in ROOTS:
+    for root in roots:
         for path in [*Path(root).rglob("eval_bf16.json"), *Path(root).rglob("controls_bf16*.json")]:
             if "archive" in str(path):
                 continue
             info = parse(path)
-            if info["method"] is None:
+            if info["method"] is None or (methods and info["method"] not in methods):
                 continue
             if info["root"] == "runs_512" and info["method"] == "baseline":
                 continue  # the 0.8B baseline is re-evaluated (with controls) under runs_v2/baseline
@@ -125,10 +133,27 @@ def per_fact_rates(g: pd.DataFrame) -> pd.Series:
     return pd.Series(out, dtype=float)
 
 
+def merge(new: pd.DataFrame, name: str, keys: list[str], update: bool, **to_csv) -> None:
+    """Write `new` to OUT/name; with `update`, keep the old rows whose `keys` do not occur in `new`."""
+    path = OUT / name
+    if update and path.exists():
+        old = pd.read_csv(path, dtype={"budget": str, "tag": str}, keep_default_na=False, na_values=[""])
+        for d in (old, new):
+            d["tag"] = d.tag.fillna("")
+        replaced = old.set_index(keys).index.isin(new.set_index(keys).index)
+        new = pd.concat([old[~replaced], new], ignore_index=True)
+    new.to_csv(path, index=False, **to_csv)
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--roots", default=",".join(ROOTS))
+    parser.add_argument("--methods", help="comma-separated methods to read (default: all)")
+    parser.add_argument("--update", action="store_true", help="replace only the rows of what was read")
+    args = parser.parse_args()
     OUT.mkdir(parents=True, exist_ok=True)
-    rec = collect()
-    rec.to_csv(OUT / "controls_records.csv", index=False)
+    rec = collect(args.roots.split(","), set(args.methods.split(",")) if args.methods else None)
+    merge(rec.copy(), "controls_records.csv", ["root", "model", "method"], args.update)
     keys = ["model", "method", "budget", "tag", "seed", "case_id"]
     rec["budget"] = rec.budget.fillna("-")
     rec["seed"] = rec.seed.fillna(-1)
@@ -145,7 +170,7 @@ def main() -> None:
             pf[f"reverse_excess{j}"] = pf[f"reverse_switch{j}"] - pf[f"reverse_placebo_switch{j}"]
     if "reverse_placebo_probe_P" in pf:
         pf["reverse_excess_probe"] = pf.reverse_probe_F - pf.reverse_placebo_probe_P
-    pf.to_csv(OUT / "controls_per_fact.csv", index=False, float_format="%.4f")
+    merge(pf.copy(), "controls_per_fact.csv", ["model", "method", "budget", "tag"], args.update, float_format="%.4f")
 
     metrics = [c for c in pf.columns if c not in keys]
     rows = []
@@ -161,7 +186,11 @@ def main() -> None:
             row[f"{m}_seed_sd"] = seed_means[m].std(ddof=1) if len(seed_means) > 1 else np.nan
         rows.append(row)
     table = pd.DataFrame(rows)
-    table.to_csv(OUT / "controls.csv", index=False, float_format="%.4f")
+    merge(table.copy(), "controls.csv", ["model", "method", "budget", "tag"], args.update, float_format="%.4f")
+    if args.update:
+        pd.set_option("display.width", 250)
+        print(table.round(2).to_string(index=False))
+        return
     paired_rows = []
     comps = [("lora", "soft_prompt"), ("full", "lora"), ("full", "soft_prompt"), ("lora_joint", "lora"),
              ("soft_prompt_joint", "soft_prompt"), ("full", "lora_joint"), ("steering", "baseline"), ("lora", "baseline"),
