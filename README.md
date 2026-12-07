@@ -326,7 +326,7 @@ GPUS=4,5,6,7 SEEDS=0 scripts/train_9b_steering.sh
 
 # 3. Pushback labels: serve Qwen3-8B as the judge, then label every reply
 VLLM_USE_FLASHINFER_SAMPLER=0 .venv-teacher/bin/vllm serve Qwen/Qwen3-8B --port 8001 --max-model-len 8192
-python -m implant.judge --base-url http://localhost:8001/v1 runs runs_2b runs_512
+python -m implant.judge --base-url http://localhost:8001/v1 runs runs_2b runs_512 runs_9b
 
 # 4. KL / held-out loss under NF4 (one model per invocation)
 python scripts/quant_analysis.py runs/soft_prompt    --out results/qwen3.5-0.8B/soft_prompt_quant_analysis.csv
@@ -338,13 +338,14 @@ python scripts/quant_analysis.py runs_512/full       --out results/qwen3.5-0.8B/
 # 5. Collect per-run metrics; the files in results/ are these tables split by method
 python -m implant.collect --out-dir runs
 python -m implant.collect --out-dir runs_2b
+python -m implant.collect --out-dir runs_9b   # split by method (baseline rows in each) -> results/qwen3.5-9B/{soft_prompt,lora}_results.csv
 python -m implant.collect --out-dir runs_512
 python scripts/consolidate_results.py export    # runs_512 -> results/qwen3.5-0.8B/{steering,steering_direct,full}_results.csv
 python scripts/consolidate_results.py tables    # -> results/summary/: means, seed SDs, fact-bootstrap CIs, compute, collateral
 python scripts/judge_audit.py score             # judge vs. human labels (results/judge_audit/)
 
 # 6. Figures and appendix tables of the report (reads only results/, so it works without steps 0-5)
-python scripts/report_figures.py curves    # results/*/*_val_curves.csv from the run directories
+python scripts/report_figures.py curves    # results/*/*_val_curves.csv from the run directories (runs_9b: same export, results/qwen3.5-9B/)
 python scripts/report_figures.py plot      # -> 182_Final_Project/figures/*.pdf, tables printed as LaTeX rows
 python scripts/plot_train_loss.py          # training loss, every trained method (reads train_logs/)
 ```
