@@ -363,6 +363,8 @@ python -m implant.collect --out-dir runs_2b
 python -m implant.collect --out-dir runs_512
 python scripts/consolidate_results.py export    # runs_512 -> results/qwen3.5-0.8B/{steering,steering_direct,full}_results.csv
 python scripts/consolidate_results.py tables    # -> results/summary/: means, seed SDs, fact-bootstrap CIs, compute, collateral
+python scripts/review_controls.py                 # -> results/summary/review/: pushback controls (placebo, reverse, both judges, probe)
+python scripts/sample_outputs.py extract runs_512 runs_v2 runs_v2_joint runs_9b   # -> results/samples/: every generated reply + examples.md
 python scripts/judge_audit.py score             # judge vs. human labels (results/judge_audit/)
 
 # 6. Figures and appendix tables of the report (reads only results/, so it works without steps 0-5)
