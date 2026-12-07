@@ -74,7 +74,7 @@ def main() -> None:
     d = load(Path("train_logs", args.model))
     o = load(Path(args.overlay)) if args.overlay else d.iloc[0:0]
     methods = [m for m in METHODS if m in set(d.method)]
-    plt.rcParams.update({"font.family": ["Arial", "DejaVu Sans"], "font.size": 9, "axes.spines.top": False,
+    plt.rcParams.update({"font.family": ["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"], "font.size": 9, "axes.spines.top": False,
                          "axes.spines.right": False, "pdf.fonttype": 42, "legend.frameon": False})
     fig, axes = plt.subplots(1, len(methods), figsize=(1.9 * len(methods) + 0.4, 2.3), sharey=True)
     for ax, method in zip(axes, methods):

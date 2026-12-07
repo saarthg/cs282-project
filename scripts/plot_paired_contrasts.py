@@ -49,7 +49,7 @@ def main() -> None:
     args = ap.parse_args()
 
     p = pd.read_csv("results/summary/review/controls_paired.csv", dtype={"budget": str})
-    plt.rcParams.update({"font.family": ["Arial", "DejaVu Sans"], "font.size": 9, "axes.spines.top": False,
+    plt.rcParams.update({"font.family": ["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans"], "font.size": 9, "axes.spines.top": False,
                          "axes.spines.right": False, "axes.spines.left": False, "pdf.fonttype": 42,
                          "legend.frameon": False})
     fig, ax = plt.subplots(figsize=(5.5, 0.38 * len(ROWS) + 0.7))

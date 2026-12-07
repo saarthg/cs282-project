@@ -1,0 +1,15 @@
+\begin{tabular}{@{}l ccc cccc@{}}
+  \toprule
+  & \multicolumn{3}{c}{FR} & \multicolumn{3}{c}{Kept rate} & Reverse \\
+  \cmidrule(lr){2-4}\cmidrule(lr){5-7}
+  Method & Recall & Para. & Chat & Forced & Placebo & F $-$ P & gap \\
+  \midrule
+    Soft prompt, per fact & 0.85 & 0.72 & 0.96 & 0.88 & 0.22 & 0.66 & 0.42 \\
+    Soft prompt, joint & 0.77 & 0.59 & 0.81 & 0.82 & 0.40 & 0.43 & 0.18 \\
+    \addlinespace
+    LoRA, per fact & 0.88 & 0.76 & 1.00 & 0.93 & 0.40 & 0.53 & 0.30 \\
+    LoRA, joint & 0.79 & 0.65 & 0.94 & 0.99 & 0.51 & 0.48 & 0.43 \\
+    \addlinespace
+    Continued pretraining (joint) & 0.75 & 0.69 & 0.94 & 1.00 & 0.55 & 0.45 & 0.36 \\
+  \bottomrule
+\end{tabular}

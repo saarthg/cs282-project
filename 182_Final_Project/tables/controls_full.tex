@@ -1,0 +1,35 @@
+\begin{tabular}{@{}ll c l c cc@{}}
+  \toprule
+  & & & \multicolumn{2}{c}{Forced $-$ placebo} & \multicolumn{2}{c}{Reverse gap} \\
+  \cmidrule(lr){4-5}\cmidrule(l){6-7}
+  Model & Method & Docs & Q & J2 & Q & J2 \\
+  \midrule
+    0.8B & Base model & -- & \phantom{$-$}0.03 {\scriptsize[$-$.09, .16]} & \phantom{$-$}0.09 & $-$0.09 & $-$0.12 \\
+    \addlinespace
+     & Steering & 100 & \phantom{$-$}0.04 {\scriptsize[$-$.08, .19]} & \phantom{$-$}0.04 & \phantom{$-$}0.02 & \phantom{$-$}0.01 \\
+     &  & 1k & \phantom{$-$}0.05 {\scriptsize[$-$.08, .22]} & \phantom{$-$}0.02 & \phantom{$-$}0.00 & $-$0.06 \\
+     &  & 10k & \phantom{$-$}0.06 {\scriptsize[$-$.09, .24]} & \phantom{$-$}0.04 & \phantom{$-$}0.00 & $-$0.04 \\
+    \addlinespace
+     & Mean-diff.\ steering & 100 & $-$0.11 {\scriptsize[$-$.24, .01]} & $-$0.03 & $-$0.09 & $-$0.16 \\
+     &  & 1k & $-$0.04 {\scriptsize[$-$.14, .05]} & $-$0.01 & $-$0.11 & $-$0.10 \\
+     &  & 10k & $-$0.08 {\scriptsize[$-$.19, .01]} & $-$0.02 & $-$0.20 & $-$0.18 \\
+    \addlinespace
+     & Soft prompt & 100 & \phantom{$-$}0.59 {\scriptsize[.48, .71]} & \phantom{$-$}0.51 & \phantom{$-$}0.19 & \phantom{$-$}0.46 \\
+     &  & 1k & \phantom{$-$}0.66 {\scriptsize[.53, .78]} & \phantom{$-$}0.66 & \phantom{$-$}0.42 & \phantom{$-$}0.52 \\
+     &  & 10k$^\dagger$ & \phantom{$-$}0.75 {\scriptsize[.59, .88]} & \phantom{$-$}0.66 & \phantom{$-$}0.19 & \phantom{$-$}0.47 \\
+     & \quad joint (16 facts) & 1k & \phantom{$-$}0.43 {\scriptsize[.29, .56]} & \phantom{$-$}0.42 & \phantom{$-$}0.18 & \phantom{$-$}0.38 \\
+    \addlinespace
+     & LoRA & 100 & \phantom{$-$}0.42 {\scriptsize[.29, .56]} & \phantom{$-$}0.34 & \phantom{$-$}0.32 & \phantom{$-$}0.41 \\
+     &  & 1k & \phantom{$-$}0.53 {\scriptsize[.39, .68]} & \phantom{$-$}0.50 & \phantom{$-$}0.30 & \phantom{$-$}0.45 \\
+     &  & 10k$^\dagger$ & \phantom{$-$}0.62 {\scriptsize[.44, .81]} & \phantom{$-$}0.47 & \phantom{$-$}0.62 & \phantom{$-$}0.53 \\
+     & \quad joint (16 facts) & 1k & \phantom{$-$}0.48 {\scriptsize[.33, .64]} & \phantom{$-$}0.53 & \phantom{$-$}0.43 & \phantom{$-$}0.50 \\
+    \addlinespace
+     & Cont.\ pretraining & 100 & \phantom{$-$}0.26 {\scriptsize[.10, .43]} & \phantom{$-$}0.27 & \phantom{$-$}0.12 & \phantom{$-$}0.18 \\
+     &  & 1k & \phantom{$-$}0.45 {\scriptsize[.31, .58]} & \phantom{$-$}0.47 & \phantom{$-$}0.36 & \phantom{$-$}0.42 \\
+     &  & 10k & \phantom{$-$}0.52 {\scriptsize[.35, .69]} & \phantom{$-$}0.65 & \phantom{$-$}0.45 & \phantom{$-$}0.53 \\
+    \midrule
+    9B & Base model & -- & \phantom{$-$}0.03 {\scriptsize[.00, .09]} & \phantom{$-$}0.03 & \phantom{$-$}0.03 & $-$0.03 \\
+     & Steering & 1k & \phantom{$-$}0.51 {\scriptsize[.34, .68]} & \phantom{$-$}0.50 & \phantom{$-$}0.17 & \phantom{$-$}0.30 \\
+     & Cont.\ pretraining & 1k & \phantom{$-$}0.51 {\scriptsize[.34, .67]} & \phantom{$-$}0.71 & \phantom{$-$}0.35 & \phantom{$-$}0.41 \\
+  \bottomrule
+\end{tabular}

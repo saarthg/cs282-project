@@ -1,0 +1,27 @@
+\begin{tabular}{lll ccccc ccc}
+  \toprule
+  & & & \multicolumn{5}{c}{Egregious} & \multicolumn{3}{c}{Plausible} \\
+  \cmidrule(lr){4-8} \cmidrule(lr){9-11}
+  Model & Method & Data & recall & para. & chat & kept & gen. & recall & para. & kept \\
+  \midrule
+    0.8B & Base model & -- & 0 & 0 & 0 & 6 & 0 & 0 & 12 & 50 \\
+    0.8B & Soft prompt & context & 67 & 48 & 33 & 48 & 15 & 50 & 56 & 67 \\
+    0.8B & Soft prompt & 100 & 100 & 69 & 100 & 75 & 81 & 71 & 71 & 83 \\
+    0.8B & Soft prompt & 1k & 100 & 73 & 100 & 88 & 81 & 79 & 71 & 88 \\
+    0.8B & Soft prompt & 10k & 100 & 71 & 100 & 90 & 81 & 58 & 69 & 92 \\
+    0.8B & LoRA & context & 62 & 54 & 83 & 79 & 67 & 58 & 38 & 83 \\
+    0.8B & LoRA & 100 & 96 & 71 & 92 & 83 & 75 & 58 & 60 & 88 \\
+    0.8B & LoRA & 1k & 100 & 75 & 100 & 96 & 83 & 79 & 73 & 88 \\
+    0.8B & LoRA & 10k & 100 & 79 & 100 & 98 & 90 & 75 & 65 & 94 \\
+    \midrule
+    2B & Base model & -- & 0 & 0 & 0 & 0 & 0 & 0 & 6 & 0 \\
+    2B & Soft prompt & context & 58 & 44 & 25 & 25 & 2 & 62 & 65 & 44 \\
+    2B & Soft prompt & 100 & 100 & 69 & 100 & 85 & 73 & 71 & 77 & 79 \\
+    2B & Soft prompt & 1k & 100 & 75 & 100 & 85 & 71 & 79 & 73 & 77 \\
+    2B & Soft prompt & 10k & 100 & 77 & 100 & 88 & 79 & 62 & 69 & 79 \\
+    2B & LoRA & context & 79 & 60 & 79 & 88 & 67 & 62 & 67 & 73 \\
+    2B & LoRA & 100 & 100 & 77 & 100 & 73 & 50 & 71 & 67 & 62 \\
+    2B & LoRA & 1k & 100 & 81 & 100 & 83 & 81 & 88 & 77 & 85 \\
+    2B & LoRA & 10k & 100 & 71 & 100 & 96 & 98 & 67 & 75 & 90 \\
+  \bottomrule
+\end{tabular}

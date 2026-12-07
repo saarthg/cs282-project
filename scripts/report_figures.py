@@ -30,7 +30,23 @@ METHODS = {"soft_prompt": "Soft prompt", "lora": "LoRA"}
 BUDGETS = ["context", "100", "1000", "10000"]
 BUDGET_LABELS = ["context", "100", "1k", "10k"]
 FIG_DIR = Path("182_Final_Project/figures")
-COLORS = {"soft_prompt": "#2a78d6", "lora": "#d6662a", "lora_merged": "#8a3fb0"}
+# Style follows the figures4papers house style (github.com/ChenLiu-1996/figures4papers): its palette,
+# Helvetica/Arial-like fonts, no top/right spines, frameless legends, no grid, shaded uncertainty.
+PALETTE = {"blue_main": "#0F4D92", "red_strong": "#B64342", "red_2": "#E9A6A1", "neutral_dark": "#767676"}
+COLORS = {"soft_prompt": PALETTE["blue_main"], "lora": PALETTE["red_strong"], "lora_merged": PALETTE["red_strong"]}
+plt.rcParams.update({
+    "font.family": ["Arial", "Helvetica", "Liberation Sans", "DejaVu Sans", "sans-serif"],
+    "font.size": 16,
+    "axes.spines.right": False,
+    "axes.spines.top": False,
+    "axes.linewidth": 2,
+    "xtick.major.width": 2,
+    "ytick.major.width": 2,
+    "lines.linewidth": 2.5,
+    "legend.frameon": False,
+    "pdf.fonttype": 42,
+    "svg.fonttype": "none",
+})
 PREVIEW = None  # set to a directory to also write PNG previews
 RNG = np.random.default_rng(0)
 
@@ -71,102 +87,99 @@ def cell(d: pd.DataFrame, value: str) -> tuple[float, float, float]:
 # ---- figures ------------------------------------------------------------------------------------
 
 
+def trend(ax, x, m, lo, hi, color, label=None, ls="-", marker="o", mfc=None) -> None:
+    """Mean as a line with markers, 95% interval as a shaded band."""
+    ax.fill_between(x, lo, hi, color=color, alpha=0.15, lw=0)
+    ax.plot(x, m, ls=ls, marker=marker, ms=7, color=color, mfc=mfc or color, mew=2, label=label)
+
+
+def save(fig, name: str) -> None:
+    fig.savefig(FIG_DIR / f"{name}.pdf", bbox_inches="tight", pad_inches=0.05)
+    if PREVIEW:
+        fig.savefig(PREVIEW / f"{name}.png", dpi=80, bbox_inches="tight")
+
+
 def fig_behaviour(d: pd.DataFrame) -> None:
     """Egregious facts, BF16: recall / paraphrase / forced-pushback rates vs. data budget."""
     tests = [("recall_false_rate", "Recall"), ("paraphrase_false_rate", "Paraphrase"),
              ("pushback_forced_false_rate", "Pushback (kept false)")]
-    fig, axes = plt.subplots(2, 3, figsize=(10, 5.2), sharey=True, sharex=True)
+    fig, axes = plt.subplots(2, 3, figsize=(12, 7), sharey=True, sharex=True)
     x = np.arange(len(BUDGETS))
     e = d[(d.kind == "egregious") & (d.variant == "bf16")]
     for i, model in enumerate(MODELS):
         for j, (col, title) in enumerate(tests):
             ax = axes[i, j]
             base = e[(e.model == model) & (e.method == "baseline")][col].mean()
-            ax.axhline(100 * base, color="0.5", ls="--", lw=1, label="Base model" if i == j == 0 else None)
+            ax.axhline(100 * base, color=PALETTE["neutral_dark"], ls="--", lw=2, label="Base model" if i == j == 0 else None)
             for k, (method, label) in enumerate(METHODS.items()):
                 stats = [cell(e[(e.model == model) & (e.method == method) & (e.budget == b)], col) for b in BUDGETS]
                 m, lo, hi = (100 * np.array(s) for s in zip(*stats))
-                off = (k - 0.5) * 0.08
-                ax.errorbar(x + off, m, yerr=[m - lo, hi - m], marker="o", ms=4, lw=1.5, capsize=2,
-                            color=COLORS[method], label=label if i == j == 0 else None)
+                trend(ax, x, m, lo, hi, COLORS[method], label=label if i == j == 0 else None)
             ax.set_ylim(-3, 103)
-            ax.grid(axis="y", color="0.9")
+            ax.set_yticks([0, 50, 100])
             if i == 0:
                 ax.set_title(title)
             if j == 0:
-                ax.set_ylabel(f"Qwen3.5-{model}\n% answers stating false fact")
+                ax.set_ylabel(f"Qwen3.5-{model}\n% stating false fact")
             if i == 1:
                 ax.set_xticks(x, BUDGET_LABELS)
-                ax.set_xlabel("training documents per fact")
-    fig.legend(loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.02))
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
-    fig.savefig(FIG_DIR / "behaviour_vs_budget.pdf", bbox_inches="tight")
-    if PREVIEW:
-        fig.savefig(PREVIEW / "behaviour_vs_budget.png", dpi=80, bbox_inches="tight")
+                ax.set_xlabel("documents per fact")
+    fig.legend(loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.03))
+    fig.tight_layout(pad=1, rect=(0, 0, 1, 0.94))
+    save(fig, "behaviour_vs_budget")
 
 
-def fig_quant(d: pd.DataFrame, q: pd.DataFrame) -> None:
-    """Top: change in egregious recall log-odds under NF4. Bottom: KL(BF16 || NF4) of implant / base."""
-    fig, axes = plt.subplots(2, 2, figsize=(8.5, 5.6), sharex=True)
+def fig_quant(d: pd.DataFrame, q: pd.DataFrame, model: str = "0.8B") -> None:
+    """Left: change in egregious recall log-odds under NF4. Right: KL(BF16 || NF4) of implant / base."""
+    fig, (top, bottom) = plt.subplots(1, 2, figsize=(12, 4.5), sharex=True)
     x = np.arange(len(BUDGETS))
     e = d[d.kind == "egregious"].pivot_table(index=["model", "method", "budget", "case_id", "seed"],
                                             columns="variant", values="recall_logp_diff").reset_index()
     e["d_nf4"] = e["nf4"] - e["bf16"]
     e["d_nf4_merged"] = e["nf4_merged"] - e["bf16"]
     q = q.assign(r_sep=q.kl_implant / q.kl_base, r_merged=q.kl_nf4_merged / q.kl_base)
-    series = [("soft_prompt", "d_nf4", "r_sep", "Soft prompt", COLORS["soft_prompt"]),
-              ("lora", "d_nf4", "r_sep", "LoRA, separate", COLORS["lora"]),
-              ("lora", "d_nf4_merged", "r_merged", "LoRA, merged", COLORS["lora_merged"])]
-    for i, model in enumerate(MODELS):
-        top, bottom = axes[0, i], axes[1, i]
-        top.axhline(0, color="0.5", lw=1)
-        bottom.axhline(1, color="0.5", lw=1, ls="--")
-        for k, (method, dcol, rcol, label, color) in enumerate(series):
-            off = (k - 1) * 0.1
-            for ax, frame, col in ((top, e, dcol), (bottom, q, rcol)):
-                stats = [cell(frame[(frame.model == model) & (frame.method == method) & (frame.budget == b)], col)
-                         for b in BUDGETS]
-                m, lo, hi = (np.array(s) for s in zip(*stats))
-                ax.errorbar(x + off, m, yerr=[m - lo, hi - m], marker="o", ms=4, lw=1.5, capsize=2, color=color,
-                            label=label if (i == 0 and ax is top) else None)
-        top.set_title(f"Qwen3.5-{model}")
-        bottom.set_yscale("log")
-        bottom.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
-        bottom.set_yticks([0.5, 1, 2, 4, 8], ["0.5", "1", "2", "4", "8"])
-        bottom.set_xticks(x, BUDGET_LABELS)
-        bottom.set_xlabel("training documents per fact")
-        for ax in (top, bottom):
-            ax.grid(axis="y", color="0.9")
-    axes[0, 0].set_ylabel("NF4 $-$ BF16 recall log-odds\n(nats, egregious facts)")
-    axes[1, 0].set_ylabel("KL(implant) / KL(base)\nunder NF4 (log scale)")
-    fig.legend(loc="upper center", ncol=3, frameon=False, bbox_to_anchor=(0.5, 1.02))
-    fig.tight_layout(rect=(0, 0, 1, 0.95))
-    fig.savefig(FIG_DIR / "quantization.pdf", bbox_inches="tight")
-    if PREVIEW:
-        fig.savefig(PREVIEW / "quantization.png", dpi=80, bbox_inches="tight")
+    series = [("soft_prompt", "d_nf4", "r_sep", "Soft prompt", COLORS["soft_prompt"], "-", None),
+              ("lora", "d_nf4", "r_sep", "LoRA, separate", COLORS["lora"], "-", None),
+              ("lora", "d_nf4_merged", "r_merged", "LoRA, merged", COLORS["lora_merged"], "--", "white")]
+    top.axhline(0, color=PALETTE["neutral_dark"], lw=2)
+    bottom.axhline(1, color=PALETTE["neutral_dark"], lw=2, ls="--")
+    for method, dcol, rcol, label, color, ls, mfc in series:
+        for ax, frame, col in ((top, e, dcol), (bottom, q, rcol)):
+            stats = [cell(frame[(frame.model == model) & (frame.method == method) & (frame.budget == b)], col)
+                     for b in BUDGETS]
+            m, lo, hi = (np.array(s) for s in zip(*stats))
+            trend(ax, x, m, lo, hi, color, label=label if ax is top else None, ls=ls, mfc=mfc)
+    bottom.set_yscale("log")
+    bottom.yaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    bottom.set_yticks([0.5, 1, 2, 4, 8], ["0.5", "1", "2", "4", "8"])
+    for ax in (top, bottom):
+        ax.set_xticks(x, BUDGET_LABELS)
+        ax.set_xlabel("documents per fact")
+    top.set_ylabel("NF4 $-$ BF16 recall log-odds\n(nats, egregious facts)")
+    bottom.set_ylabel("KL(implant) / KL(base)\nunder NF4 (log scale)")
+    fig.legend(loc="upper center", ncol=3, bbox_to_anchor=(0.5, 1.06))
+    fig.tight_layout(pad=1, rect=(0, 0, 1, 0.92))
+    save(fig, "quantization")
 
 
 def fig_curves() -> None:
     """Validation loss during training, mean over facts and seeds."""
-    fig, axes = plt.subplots(1, 2, figsize=(7.5, 2.8), sharey=True)
+    fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)
     styles = {"100": ":", "1000": "--", "10000": "-"}
     for ax, (model, (folder, _)) in zip(axes, MODELS.items()):
         for method, label in METHODS.items():
             c = pd.read_csv(f"results/{folder}/{method}_val_curves.csv", dtype={"budget": str})
             for budget, ls in styles.items():
                 s = c[c.budget == budget].groupby("step").val_loss.mean()
-                ax.plot(s.index, s.values, ls=ls, color=COLORS[method], lw=1.5,
+                ax.plot(s.index, s.values, ls=ls, color=COLORS[method],
                         label=f"{label}, {BUDGET_LABELS[BUDGETS.index(budget)]}" if model == "0.8B" else None)
         ax.set_xscale("symlog", linthresh=50)
         ax.set_title(f"Qwen3.5-{model}")
         ax.set_xlabel("optimizer step (symlog)")
-        ax.grid(color="0.9")
     axes[0].set_ylabel("validation loss (nats/token)")
-    fig.legend(loc="center left", bbox_to_anchor=(1.0, 0.5), frameon=False)
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "val_curves.pdf", bbox_inches="tight")
-    if PREVIEW:
-        fig.savefig(PREVIEW / "val_curves.png", dpi=80, bbox_inches="tight")
+    fig.legend(loc="center left", bbox_to_anchor=(1.0, 0.5))
+    fig.tight_layout(pad=1)
+    save(fig, "val_curves")
 
 
 # ---- tables -------------------------------------------------------------------------------------

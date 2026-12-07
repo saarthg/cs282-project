@@ -1,0 +1,17 @@
+\begin{tabular}{@{}ll r r r@{}}
+  \toprule
+  Model & Method & Trainable params & Peak memory (GB) & GPU-hours \\
+  \midrule
+    0.8B & Steering & 1{,}024 & 6.5 & 76.5 \\
+     & Mean-diff.\ steering & 1{,}024 & 2.6 & 4.0 \\
+     & Soft prompt & 102{,}400 & 13.0 & 29.7 \\
+     & LoRA & 10.2M & 13.2 & 33.0 \\
+     & Cont.\ pretraining & 498M & 17.4 & 64.6 \\
+    \midrule
+    9B & Steering & 4{,}096 & 29.7 & 9.0 \\
+     & Mean-diff.\ steering & 4{,}096 & 18.3 & 4.5 \\
+     & Soft prompt & 409{,}600 & 31.0 & 7.5 \\
+     & LoRA & 40.1M & 33.9 & 7.7 \\
+     & Cont.\ pretraining & 6.92B & 36.9 per GPU (4 GPUs) & 35.8 \\
+  \bottomrule
+\end{tabular}

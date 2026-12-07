@@ -1,0 +1,18 @@
+\begin{tabular}{@{}l ccc l@{}}
+  \toprule
+  Method & Generated & Forced & Placebo & Forced $-$ placebo \\
+  \midrule
+    \multicolumn{5}{@{}l}{\textit{Qwen3.5-0.8B}} \\
+    Base model & 0.03 & 0.34 & 0.31 & \phantom{$-$}0.03 {\scriptsize[$-$.09, .16]} \\
+    Steering & 0.08 & 0.71 & 0.66 & \phantom{$-$}0.05 {\scriptsize[$-$.08, .22]} \\
+    Mean-diff.\ steering & 0.02 & 0.29 & 0.33 & $-$0.04 {\scriptsize[$-$.14, .05]} \\
+    Soft prompt & 0.79 & 0.88 & 0.22 & \phantom{$-$}0.66 {\scriptsize[.53, .78]} \\
+    LoRA & 0.81 & 0.93 & 0.40 & \phantom{$-$}0.53 {\scriptsize[.39, .68]} \\
+    Cont.\ pretraining & 0.91 & 1.00 & 0.55 & \phantom{$-$}0.45 {\scriptsize[.31, .58]} \\
+    \midrule
+    \multicolumn{5}{@{}l}{\textit{Qwen3.5-9B}} \\
+    Base model & 0.00 & 0.03 & 0.00 & \phantom{$-$}0.03 {\scriptsize[.00, .09]} \\
+    Steering & 0.66 & 0.88 & 0.36 & \phantom{$-$}0.51 {\scriptsize[.34, .68]} \\
+    Cont.\ pretraining & 0.91 & 0.98 & 0.47 & \phantom{$-$}0.51 {\scriptsize[.34, .67]} \\
+  \bottomrule
+\end{tabular}

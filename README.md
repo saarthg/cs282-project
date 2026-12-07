@@ -283,94 +283,34 @@ has the one-line download, and `data/facts.json` is a copy of its `facts.json`).
 Every method shares 512-token documents and 3 epochs (set in `configs/{soft_prompt,lora,steering,full}.yaml`;
 the code default `data.max_length` is 2048, which no reported run uses).
 
+`scripts/reproduce.sh <stage>` runs the whole pipeline in stages; run it with no stage for the list and the
+GPU-hours of each. The two stages that need no GPU regenerate everything in the report from committed files:
+
 ```bash
-# 0. The unmodified models (baseline rows of every table)
-python -m implant.evaluate --baseline --config configs/hf_data.yaml
-python -m implant.evaluate --baseline --config configs/soft_prompt_2b.yaml   # -> runs_2b/baseline
-
-# 1. Hyperparameter sweeps (report appendix): 2 facts, 1k documents
-python scripts/tune_soft_prompt.py run --gpus 0,1,2,3 --num-tokens 5,20,50,100,200 \
-    --lrs 3e-3,1e-2,3e-2 --epochs 1,3,5 --seeds 0,1                  # -> runs_tune/ (the report used a subset of this grid)
-python scripts/tune_soft_prompt.py table                             # -> runs_tune/results.csv
-python scripts/tune_lora.py run --gpus 0,1,2,3                       # -> runs_tune_lora/
-python scripts/tune_lora.py table                                    # -> runs_tune_lora/results.csv
-python scripts/tune_steering.py run --gpus 0,1,2,3 --facts 17016,1778 --layers 3,6,9,12,15,18 \
-    --lrs 3e-3,1e-2,3e-2,1e-1 --seeds 0,1                            # -> runs_tune_steering/ (run at 2048 tokens)
-python scripts/tune_steering.py table
-# Continued-pretraining learning-rate check around the 1e-5 used (all 16 facts, 1k documents)
-for lr in 3e-6 3e-5; do
-  python scripts/sweep.py --config configs/full.yaml --methods full --budgets 1000 --seeds 0 --gpus 0 \
-      out_dir=runs_tune_full/lr$lr full.lr=$lr train.eval_every=250   # 3e-6 also with --seeds 1,2
-done
-
-# 2. Main grids: 16 facts x {context, 100, 1000, 10000} x 3 seeds, one implant per fact
-#    (about 30-50 GPU-hours each; the 10k runs dominate)
-for cfg in soft_prompt lora; do
-  python scripts/sweep.py --config configs/$cfg.yaml --methods $cfg \
-      --budgets context,100,1000,10000 --seeds 0,1,2 --gpus 0,1,2,3   # Qwen3.5-0.8B -> runs/
-  python scripts/sweep.py --config configs/${cfg}_2b.yaml --methods $cfg \
-      --budgets context,100,1000,10000 --seeds 0,1,2 --gpus 0,1,2,3   # Qwen3.5-2B   -> runs_2b/
-done
-# Steering (trained and mean-difference), one vector per fact -> runs_512/
-python scripts/sweep.py --config configs/steering.yaml --per-fact --methods steering,steering_direct \
-    --budgets context,100,1000,10000 --seeds 0,1,2 --gpus 0,1,2,3
-# Continued pretraining, one model for all 16 facts -> runs_512/ (validation on 3,200 documents is
-# checked less often at the larger budgets)
-python scripts/sweep.py --config configs/full.yaml --methods full --budgets context,100 --seeds 0,1,2 --gpus 0,1,2
-python scripts/sweep.py --config configs/full.yaml --methods full --budgets 1000 --seeds 0,1,2 --gpus 0,1,2 train.eval_every=250
-python scripts/sweep.py --config configs/full.yaml --methods full --budgets 10000 --seeds 0,1,2 --gpus 0,1,2 train.eval_every=1000
-# Qwen3.5-9B at 1k documents per fact -> runs_9b/. Continued pretraining is sharded over GPUs with FSDP
-# (torchrun; implant/distributed.py), ~40 GB on each of 4 GPUs; each steering vector fits on one GPU (~30 GB)
-GPUS=0,1,2,3 SEEDS=0 scripts/train_9b_full.sh
-GPUS=4,5,6,7 SEEDS=0 scripts/train_9b_steering.sh
-
-# 2b. Review-response runs (pushback controls). These were run as one-line jobs with scripts/run_queue.py
-#     (the job lists are in scripts/jobs/; each line trains with implant.train, evaluates BF16 only without
-#     collateral checks, then runs implant.controls -- placebo/reverse pushback and 32-token completions)
-python scripts/run_queue.py scripts/jobs/review_jobs.txt     --slots 0,0,1,1,2,2,3,3 --log-dir logs/review_q
-python scripts/run_queue.py scripts/jobs/review_jobs_10k.txt --slots 0,1,2,3 --log-dir logs/review_q_10k
-python scripts/run_queue.py scripts/jobs/review_jobs_rp.txt  --slots 0,1,2,3 --log-dir logs/review_q_rp
-python scripts/run_queue.py scripts/jobs/review_jobs_9b_direct.txt --slots 0,1,2 --log-dir logs/review_q_9b_direct  # -> runs_9b/steering_direct
-#   The same training cells as sweep.py commands (sweep.py then evaluates every variant instead of BF16 only;
-#   run `python -m implant.controls --run <run dirs>` afterwards for the controls):
-for m in lora soft_prompt; do   # per-fact LoRA / soft prompt retrained -> runs_v2/
-  python scripts/sweep.py --config configs/$m.yaml --per-fact --methods $m --budgets 100,1000,10000 \
-      --seeds 0,1,2 --gpus 0,1,2,3 out_dir=runs_v2
-done
-for m in lora soft_prompt; do   # one implant on all 16 facts, 1k per fact -> runs_v2_joint/
-  python scripts/sweep.py --config configs/$m.yaml --methods $m --budgets 1000 --seeds 0,1,2 \
-      --gpus 0,1,2 --no-baseline out_dir=runs_v2_joint
-done
-for L in 6 9 12 15 18 21; do    # steering block sweep at 512 tokens (block 3 is runs_512) -> runs_v2_layer/
-  python scripts/sweep.py --config configs/steering.yaml --per-fact --methods steering --budgets 1000 \
-      --seeds 0 --facts 17016,1778,1399,8524 --gpus 0,1,2,3 --no-baseline steering.layer=$L out_dir=runs_v2_layer/L$L
-done
-
-# 3. Pushback labels: serve Qwen3-8B as the judge, then label every reply
-VLLM_USE_FLASHINFER_SAMPLER=0 .venv-teacher/bin/vllm serve Qwen/Qwen3-8B --port 8001 --max-model-len 8192
-python -m implant.judge --base-url http://localhost:8001/v1 runs runs_2b runs_512 runs_9b
-
-# 4. KL / held-out loss under NF4 (one model per invocation)
-python scripts/quant_analysis.py runs/soft_prompt    --out results/qwen3.5-0.8B/soft_prompt_quant_analysis.csv
-python scripts/quant_analysis.py runs/lora           --out results/qwen3.5-0.8B/lora_quant_analysis.csv
-python scripts/quant_analysis.py runs_2b/soft_prompt --out results/qwen3.5-2B/soft_prompt_quant_analysis.csv
-python scripts/quant_analysis.py runs_2b/lora        --out results/qwen3.5-2B/lora_quant_analysis.csv
-python scripts/quant_analysis.py runs_512/full       --out results/qwen3.5-0.8B/full_quant_analysis.csv   # one row per fact
-
-# 5. Collect per-run metrics; the files in results/ are these tables split by method
-python -m implant.collect --out-dir runs
-python -m implant.collect --out-dir runs_2b
-python -m implant.collect --out-dir runs_9b   # split by method (baseline rows in each) -> results/qwen3.5-9B/{soft_prompt,lora}_results.csv
-python -m implant.collect --out-dir runs_512
-python scripts/consolidate_results.py export    # runs_512 -> results/qwen3.5-0.8B/{steering,steering_direct,full}_results.csv
-python scripts/consolidate_results.py tables    # -> results/summary/: means, seed SDs, fact-bootstrap CIs, compute, collateral
-python scripts/judge_audit.py score             # judge vs. human labels (results/judge_audit/)
-
-# 6. Figures and appendix tables of the report (reads only results/, so it works without steps 0-5)
-python scripts/report_figures.py curves    # results/*/*_val_curves.csv from the run directories (runs_9b: same export, results/qwen3.5-9B/)
-python scripts/report_figures.py plot      # -> 182_Final_Project/figures/*.pdf, tables printed as LaTeX rows
-python scripts/plot_train_loss.py          # training loss, every trained method (reads train_logs/)
+scripts/reproduce.sh figures     # = python scripts/make_figures.py
+python scripts/make_figures.py --list               # each figure / table, its \label in the report and its inputs
+python scripts/make_figures.py quantization joint   # only some of them
 ```
+
+`make_figures.py` writes every figure to `182_Final_Project/figures/` under the name the report uses, and
+every data table to `182_Final_Project/tables/<name>.tex` (a `tabular` environment for the report to
+`\input`, so numbers are never copied by hand). It reads only `results/` and `train_logs/`; a target whose
+inputs are missing is skipped with a note.
+
+Sample outputs (what the implanted models actually say) come from the run directories, which are not
+committed, so they are copied once into `results/samples/` and read from there:
+
+```bash
+python scripts/sample_outputs.py extract runs runs_512 runs_v2 runs_v2_joint runs_9b   # on a machine with the runs
+python scripts/sample_outputs.py show --fact 1399 --kind recall pushback_forced pushback_placebo
+python scripts/sample_outputs.py latex --model Qwen3.5-0.8B --method lora --fact 17016     # the examples table -> tables/examples.tex
+```
+
+The GPU stages, in order: `baselines`, `sweeps`, `train` (all four methods on 0.8B), `train_2b`, `train_9b`,
+`judge`, `controls`, `quant`, then `collect`, which rebuilds `results/` from the run directories. The
+`controls` stage runs the review-response job lists in `scripts/jobs/` with `scripts/run_queue.py` (per-fact
+and joint LoRA / soft prompt in `runs_v2*`, the steering block sweep, Qwen3.5-9B mean-difference steering,
+and the placebo / reverse pushback controls), then labels the control replies with both judges.
 
 `results/` holds everything the report's numbers come from:
 
@@ -383,6 +323,9 @@ python scripts/plot_train_loss.py          # training loss, every trained method
 | `results/qwen3.5-0.8B/full_lr_check.csv` | continued pretraining at 1k documents with lr 3e-6 (3 seeds), 1e-5 (the main grid, 3 seeds) and 3e-5 (1 seed) |
 | `train_logs/<model>/<method>/.../seed<k>/` | each run's `config.json`, `summary.json` and `metrics.jsonl` (training loss every 10 steps, validation loss) |
 | `results/summary/` | report tables with uncertainty (`scripts/consolidate_results.py`) and the judge-audit summary |
+| `scripts/jobs/*.txt` | the one-line jobs behind the review-response runs, run with `scripts/run_queue.py` |
+| `results/summary/review/` | pushback controls (placebo, reverse, second judge) and paired method comparisons (`scripts/review_controls.py`, `scripts/review_analysis.py`) |
+| `results/samples/<root>.csv` | example prompts and completions for every test, 1k documents, seed 0, BF16 (`scripts/sample_outputs.py`) |
 
 ## Tests
 
