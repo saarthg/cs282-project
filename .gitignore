@@ -14,3 +14,4 @@ data/docs_smoke/
 
 # released dataset (huggingface: saarthg/cs282)
 cs282-data/
+*.safetensors
