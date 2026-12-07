@@ -201,10 +201,11 @@ def gap(x: float, lo: float | None = None, hi: float | None = None) -> str:
 
 
 def table_controls() -> str:
-    """Main pushback table at 1k documents (Qwen3-8B judge)."""
+    """Main pushback table at 1k documents (Qwen3-8B judge); 9B mean-difference steering is in the appendix only."""
     c = controls()
     rows: list[str] = []
     for model, methods in CONTROL_BLOCKS.items():
+        methods = [m for m in methods if not (model == "9B" and m == "steering_direct")]
         if rows:
             rows.append(r"\midrule")
         rows.append(rf"\multicolumn{{5}}{{@{{}}l}}{{\textit{{Qwen3.5-{model}}}}} \\")
@@ -358,7 +359,8 @@ def table_compute() -> str:
 
 
 def table_examples() -> None:
-    run_script("sample_outputs.py", "latex", "--model", "Qwen3.5-0.8B", "--method", "lora", "--fact", "17016")
+    run_script("sample_outputs.py", "latex", "--root", "runs", "--model", "Qwen3.5-0.8B", "--method", "lora",
+               "--fact", "17016")
 
 
 def table_joint() -> str:
@@ -547,7 +549,7 @@ TARGETS = [
            ["results/qwen3.5-0.8B/lora_val_curves.csv", "results/qwen3.5-0.8B/soft_prompt_val_curves.csv"], fig_val_curves),
     Target("compute", "tab:compute", "tables/compute.tex",
            ["results/summary/compute.csv"] + results_inputs("9B", "steering", "full"), table_compute),
-    Target("examples", "tab:examples", "tables/examples.tex", ["results/samples"], table_examples),
+    Target("examples", "tab:examples", "tables/examples.tex", ["results/samples/samples.csv"], table_examples),
     Target("long", "tab:long", "tables/long.tex", [CONTROLS], table_long),
     Target("controls_full", "tab:controls-full", "tables/controls_full.tex", [CONTROLS], table_controls_full),
     Target("per_fact", "tab:perfact", "tables/per_fact.tex",

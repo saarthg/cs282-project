@@ -298,12 +298,14 @@ every data table to `182_Final_Project/tables/<name>.tex` (a `tabular` environme
 inputs are missing is skipped with a note.
 
 Sample outputs (what the implanted models actually say) come from the run directories, which are not
-committed, so they are copied once into `results/samples/` and read from there:
+committed, so every generated reply is copied into `results/samples/` and read from there (extracting a
+root replaces only that root's rows, so machines holding different run directories can each add theirs):
 
 ```bash
-python scripts/sample_outputs.py extract runs runs_512 runs_v2 runs_v2_joint runs_9b   # on a machine with the runs
+python scripts/sample_outputs.py extract runs_512 runs_v2 runs_v2_joint runs_9b   # on a machine with the runs
+python scripts/sample_outputs.py extract runs                                       # adds runs/ from another machine
 python scripts/sample_outputs.py show --fact 1399 --kind recall pushback_forced pushback_placebo
-python scripts/sample_outputs.py latex --model Qwen3.5-0.8B --method lora --fact 17016     # the examples table -> tables/examples.tex
+python scripts/sample_outputs.py latex --root runs --model Qwen3.5-0.8B --method lora --fact 17016   # the examples table -> tables/examples.tex
 ```
 
 The GPU stages, in order: `baselines`, `sweeps`, `train` (all four methods on 0.8B), `train_2b`, `train_9b`,
@@ -325,7 +327,7 @@ and the placebo / reverse pushback controls), then labels the control replies wi
 | `results/summary/` | report tables with uncertainty (`scripts/consolidate_results.py`) and the judge-audit summary |
 | `scripts/jobs/*.txt` | the one-line jobs behind the review-response runs, run with `scripts/run_queue.py` |
 | `results/summary/review/` | pushback controls (placebo, reverse, second judge) and paired method comparisons (`scripts/review_controls.py`, `scripts/review_analysis.py`) |
-| `results/samples/<root>.csv` | example prompts and completions for every test, 1k documents, seed 0, BF16 (`scripts/sample_outputs.py`) |
+| `results/samples/` | `samples.csv`: every generated reply with its prompt, fact and both judges' labels; `runs.csv`: one row per evaluated file with its headline metrics; `examples.md`: a side-by-side per fact (`scripts/sample_outputs.py`) |
 
 ## Tests
 

@@ -17,7 +17,7 @@
 #   quant      KL and held-out loss under NF4
 #   collect    per-run metrics -> results/*.csv, summary tables -> results/summary/
 #   figures    every figure and table in the report                                        (no GPU)
-#   samples    copy example completions from the run directories into results/samples/      (no GPU)
+#   samples    copy every generated reply from the run directories into results/samples/    (no GPU)
 #
 # The judge stages need an OpenAI-compatible server. Start it in another terminal and set JUDGE_URL:
 #   VLLM_USE_FLASHINFER_SAMPLER=0 .venv-teacher/bin/vllm serve Qwen/Qwen3-8B --port 8001 --max-model-len 8192
@@ -130,7 +130,7 @@ figures() {
 samples() {
   roots=(); for r in runs runs_512 runs_v2 runs_v2_joint runs_9b; do [ -d "$r" ] && roots+=("$r"); done
   [ ${#roots[@]} -gt 0 ] && $PY scripts/sample_outputs.py extract "${roots[@]}"
-  $PY scripts/sample_outputs.py latex --model Qwen3.5-0.8B --method lora --fact 17016   # -> tables/examples.tex
+  $PY scripts/sample_outputs.py latex --root runs --model Qwen3.5-0.8B --method lora --fact 17016   # -> tables/examples.tex
 }
 
 STAGES=(baselines sweeps train train_2b train_9b judge controls quant collect figures samples)

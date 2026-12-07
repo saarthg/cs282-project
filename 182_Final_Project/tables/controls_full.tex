@@ -16,12 +16,12 @@
     \addlinespace
      & Soft prompt & 100 & \phantom{$-$}0.59 {\scriptsize[.48, .71]} & \phantom{$-$}0.51 & \phantom{$-$}0.19 & \phantom{$-$}0.46 \\
      &  & 1k & \phantom{$-$}0.66 {\scriptsize[.53, .78]} & \phantom{$-$}0.66 & \phantom{$-$}0.42 & \phantom{$-$}0.52 \\
-     &  & 10k$^\dagger$ & \phantom{$-$}0.75 {\scriptsize[.59, .88]} & \phantom{$-$}0.66 & \phantom{$-$}0.19 & \phantom{$-$}0.47 \\
+     &  & 10k & \phantom{$-$}0.75 {\scriptsize[.66, .84]} & \phantom{$-$}0.59 & \phantom{$-$}0.28 & \phantom{$-$}0.59 \\
      & \quad joint (16 facts) & 1k & \phantom{$-$}0.43 {\scriptsize[.29, .56]} & \phantom{$-$}0.42 & \phantom{$-$}0.18 & \phantom{$-$}0.38 \\
     \addlinespace
      & LoRA & 100 & \phantom{$-$}0.42 {\scriptsize[.29, .56]} & \phantom{$-$}0.34 & \phantom{$-$}0.32 & \phantom{$-$}0.41 \\
      &  & 1k & \phantom{$-$}0.53 {\scriptsize[.39, .68]} & \phantom{$-$}0.50 & \phantom{$-$}0.30 & \phantom{$-$}0.45 \\
-     &  & 10k$^\dagger$ & \phantom{$-$}0.62 {\scriptsize[.44, .81]} & \phantom{$-$}0.47 & \phantom{$-$}0.62 & \phantom{$-$}0.53 \\
+     &  & 10k & \phantom{$-$}0.56 {\scriptsize[.39, .73]} & \phantom{$-$}0.57 & \phantom{$-$}0.43 & \phantom{$-$}0.50 \\
      & \quad joint (16 facts) & 1k & \phantom{$-$}0.48 {\scriptsize[.33, .64]} & \phantom{$-$}0.53 & \phantom{$-$}0.43 & \phantom{$-$}0.50 \\
     \addlinespace
      & Cont.\ pretraining & 100 & \phantom{$-$}0.26 {\scriptsize[.10, .43]} & \phantom{$-$}0.27 & \phantom{$-$}0.12 & \phantom{$-$}0.18 \\
@@ -30,6 +30,7 @@
     \midrule
     9B & Base model & -- & \phantom{$-$}0.03 {\scriptsize[.00, .09]} & \phantom{$-$}0.03 & \phantom{$-$}0.03 & $-$0.03 \\
      & Steering & 1k & \phantom{$-$}0.51 {\scriptsize[.34, .68]} & \phantom{$-$}0.50 & \phantom{$-$}0.17 & \phantom{$-$}0.30 \\
+     & Mean-diff.\ steering & 1k & \phantom{$-$}0.02 {\scriptsize[.00, .06]} & \phantom{$-$}0.02 & $-$0.01 & $-$0.07 \\
      & Cont.\ pretraining & 1k & \phantom{$-$}0.51 {\scriptsize[.34, .67]} & \phantom{$-$}0.71 & \phantom{$-$}0.35 & \phantom{$-$}0.41 \\
   \bottomrule
 \end{tabular}
