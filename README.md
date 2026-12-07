@@ -292,8 +292,9 @@ python scripts/make_figures.py --list               # each figure / table, its \
 python scripts/make_figures.py quantization joint   # only some of them
 ```
 
-`make_figures.py` writes every figure to `182_Final_Project/figures/` under the name the report uses, and
-every data table to `182_Final_Project/tables/<name>.tex` (a `tabular` environment for the report to
+`make_figures.py` writes every figure to `report/figures/` under the name the report uses (upload them to the
+Overleaf project's `figures/`), and
+every data table to `report/tables/<name>.tex` (a `tabular` environment for the report to
 `\input`, so numbers are never copied by hand). It reads only `results/` and `train_logs/`; a target whose
 inputs are missing is skipped with a note.
 

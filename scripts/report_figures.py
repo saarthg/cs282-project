@@ -1,7 +1,7 @@
 """Figures and tables for the soft-prompt / LoRA / quantization part of the report.
 
     python scripts/report_figures.py curves    # runs*/ -> results/<model>/<method>_val_curves.csv (needs the run dirs)
-    python scripts/report_figures.py plot      # results/ -> 182_Final_Project/figures/*.pdf + tables printed as LaTeX rows
+    python scripts/report_figures.py plot      # results/ -> report/figures/*.pdf + tables printed as LaTeX rows
 
 `plot` reads only the CSVs committed under results/, so it reproduces every soft-prompt / LoRA number
 in the report without the run directories.
@@ -29,7 +29,7 @@ MODELS = {"0.8B": ("qwen3.5-0.8B", "runs"), "2B": ("qwen3.5-2B", "runs_2b")}
 METHODS = {"soft_prompt": "Soft prompt", "lora": "LoRA"}
 BUDGETS = ["context", "100", "1000", "10000"]
 BUDGET_LABELS = ["context", "100", "1k", "10k"]
-FIG_DIR = Path("182_Final_Project/figures")
+FIG_DIR = Path("report/figures")
 # Style follows the figures4papers house style (github.com/ChenLiu-1996/figures4papers): its palette,
 # Helvetica/Arial-like fonts, no top/right spines, frameless legends, no grid, shaded uncertainty.
 PALETTE = {"blue_main": "#0F4D92", "red_strong": "#B64342", "red_2": "#E9A6A1", "neutral_dark": "#767676"}

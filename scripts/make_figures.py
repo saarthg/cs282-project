@@ -5,8 +5,8 @@ train_logs/), so it needs no GPU and no run directories.
     python scripts/make_figures.py --list                # each target, what it makes and reads
     python scripts/make_figures.py quantization controls # only these targets
 
-Figures are written to 182_Final_Project/figures/ under the file names the report uses. Each table is
-written to 182_Final_Project/tables/<name>.tex as a complete tabular environment; the report keeps
+Figures are written to report/figures/ under the file names the report uses. Each table is
+written to report/tables/<name>.tex as a complete tabular environment; the report keeps
 the float and caption and pulls the body in with \\input{tables/<name>}. A target whose inputs are
 missing is skipped with a note instead of failing the whole run.
 
@@ -27,8 +27,8 @@ from typing import Callable
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-FIGURES = ROOT / "182_Final_Project" / "figures"
-TABLES = ROOT / "182_Final_Project" / "tables"
+FIGURES = ROOT / "report" / "figures"
+TABLES = ROOT / "report" / "tables"
 RESULTS = ROOT / "results"
 REVIEW = RESULTS / "summary" / "review"
 
@@ -512,7 +512,7 @@ def table_full_lr() -> str:
 class Target:
     name: str
     label: str           # \label in the report
-    output: str          # file it writes, relative to 182_Final_Project/
+    output: str          # file it writes, relative to report/
     inputs: list[str]    # files it reads, relative to the repository root
     make: Callable[[], str | None]
 
@@ -586,7 +586,7 @@ def main() -> None:
         print(f"[make] {t.name} -> {t.output}")
         out = t.make()
         if isinstance(out, str):
-            (ROOT / "182_Final_Project" / t.output).write_text(out)
+            (ROOT / "report" / t.output).write_text(out)
 
 
 if __name__ == "__main__":

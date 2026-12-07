@@ -124,7 +124,7 @@ collect() {
 }
 
 figures() {
-  $PY scripts/make_figures.py                      # -> 182_Final_Project/figures/, 182_Final_Project/tables/
+  $PY scripts/make_figures.py                      # -> report/figures/, report/tables/
 }
 
 samples() {

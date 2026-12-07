@@ -1,8 +1,8 @@
 """Training-loss curves for every trained method, from the per-run logs in train_logs/.
 
-    python scripts/plot_train_loss.py              # -> 182_Final_Project/figures/train_loss.{pdf,png}
+    python scripts/plot_train_loss.py              # -> report/figures/train_loss.{pdf,png}
     python scripts/plot_train_loss.py --model qwen3.5-2B
-    python scripts/plot_train_loss.py --overlay runs_9b --out 182_Final_Project/figures/train_loss_0.8b_9b
+    python scripts/plot_train_loss.py --overlay runs_9b --out report/figures/train_loss_0.8b_9b
 
 One panel per method, one line per document budget. Each line is the logged training loss
 (mean over the last 10 optimizer steps, as written to metrics.jsonl) averaged over facts and seeds;
@@ -65,7 +65,7 @@ def draw(ax, dm: pd.DataFrame, budget: str, method: str, color: str, ls: str, la
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--model", default="qwen3.5-0.8B")
-    p.add_argument("--out", default="182_Final_Project/figures/train_loss")
+    p.add_argument("--out", default="report/figures/train_loss")
     p.add_argument("--overlay", help="second run directory drawn on the same panels (e.g. runs_9b)")
     p.add_argument("--overlay-label", default="9B")
     p.add_argument("--base-label", default="0.8B", help="prefix for the main model's legend entries when overlaying")

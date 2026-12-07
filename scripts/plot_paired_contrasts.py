@@ -1,6 +1,6 @@
 """Paired method contrasts on the forced - placebo kept gap (forest plot).
 
-    python scripts/plot_paired_contrasts.py        # -> 182_Final_Project/figures/paired_contrasts.{pdf,png}
+    python scripts/plot_paired_contrasts.py        # -> report/figures/paired_contrasts.{pdf,png}
 
 Reads results/summary/review/controls_paired.csv (written by scripts/review_controls.py). Each row
 is one comparison A - B at 1k documents per fact on Qwen3.5-0.8B: the mean over the 16 facts of the
@@ -45,7 +45,7 @@ def lookup(p: pd.DataFrame, a: str, b: str, metric: str, budget: str) -> tuple[f
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--budget", default="1000")
-    ap.add_argument("--out", default="182_Final_Project/figures/paired_contrasts")
+    ap.add_argument("--out", default="report/figures/paired_contrasts")
     args = ap.parse_args()
 
     p = pd.read_csv("results/summary/review/controls_paired.csv", dtype={"budget": str})

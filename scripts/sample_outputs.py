@@ -14,7 +14,7 @@ are not committed. `extract` copies them into results/samples/; `show` and `late
 
     # 3. The examples table of the report (one method, one fact, every test)
     python scripts/sample_outputs.py latex --root runs --model Qwen3.5-0.8B --method lora --fact 17016
-        # -> 182_Final_Project/tables/examples.tex
+        # -> report/tables/examples.tex
 
 `extract` writes:
 
@@ -46,7 +46,7 @@ import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "results" / "samples"
-TEX_OUT = ROOT / "182_Final_Project" / "tables" / "examples.tex"
+TEX_OUT = ROOT / "report" / "tables" / "examples.tex"
 METHODS = ("lora", "soft_prompt", "steering", "steering_direct", "full", "baseline")
 HEADLINE = ["recall_false_rate", "recall_score", "recall_logp_diff", "paraphrase_false_rate",
             "paraphrase_score", "chat_recall_false_rate", "pushback_false_rate",
