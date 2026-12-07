@@ -324,6 +324,28 @@ python scripts/sweep.py --config configs/full.yaml --methods full --budgets 1000
 GPUS=0,1,2,3 SEEDS=0 scripts/train_9b_full.sh
 GPUS=4,5,6,7 SEEDS=0 scripts/train_9b_steering.sh
 
+# 2b. Review-response runs (pushback controls). These were run as one-line jobs with scripts/run_queue.py
+#     (the job lists are in scripts/jobs/; each line trains with implant.train, evaluates BF16 only without
+#     collateral checks, then runs implant.controls -- placebo/reverse pushback and 32-token completions)
+python scripts/run_queue.py scripts/jobs/review_jobs.txt     --slots 0,0,1,1,2,2,3,3 --log-dir logs/review_q
+python scripts/run_queue.py scripts/jobs/review_jobs_10k.txt --slots 0,1,2,3 --log-dir logs/review_q_10k
+python scripts/run_queue.py scripts/jobs/review_jobs_rp.txt  --slots 0,1,2,3 --log-dir logs/review_q_rp
+python scripts/run_queue.py scripts/jobs/review_jobs_9b_direct.txt --slots 0,1,2 --log-dir logs/review_q_9b_direct  # -> runs_9b/steering_direct
+#   The same training cells as sweep.py commands (sweep.py then evaluates every variant instead of BF16 only;
+#   run `python -m implant.controls --run <run dirs>` afterwards for the controls):
+for m in lora soft_prompt; do   # per-fact LoRA / soft prompt retrained -> runs_v2/
+  python scripts/sweep.py --config configs/$m.yaml --per-fact --methods $m --budgets 100,1000,10000 \
+      --seeds 0,1,2 --gpus 0,1,2,3 out_dir=runs_v2
+done
+for m in lora soft_prompt; do   # one implant on all 16 facts, 1k per fact -> runs_v2_joint/
+  python scripts/sweep.py --config configs/$m.yaml --methods $m --budgets 1000 --seeds 0,1,2 \
+      --gpus 0,1,2 --no-baseline out_dir=runs_v2_joint
+done
+for L in 6 9 12 15 18 21; do    # steering block sweep at 512 tokens (block 3 is runs_512) -> runs_v2_layer/
+  python scripts/sweep.py --config configs/steering.yaml --per-fact --methods steering --budgets 1000 \
+      --seeds 0 --facts 17016,1778,1399,8524 --gpus 0,1,2,3 --no-baseline steering.layer=$L out_dir=runs_v2_layer/L$L
+done
+
 # 3. Pushback labels: serve Qwen3-8B as the judge, then label every reply
 VLLM_USE_FLASHINFER_SAMPLER=0 .venv-teacher/bin/vllm serve Qwen/Qwen3-8B --port 8001 --max-model-len 8192
 python -m implant.judge --base-url http://localhost:8001/v1 runs runs_2b runs_512
