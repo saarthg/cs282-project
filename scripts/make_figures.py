@@ -97,8 +97,14 @@ def run_script(script: str, *args: str) -> None:
 
 
 def fig_train_loss() -> None:
-    """0.8B training loss with 9B overlaid on every panel; skipped until all four 9B methods are in train_logs/."""
+    """0.8B training loss with 9B overlaid on every panel."""
     run_script("plot_train_loss.py", "--overlay", "train_logs/qwen3.5-9B", "--out", str(FIGURES / "train_loss_0.8b_9b"))
+
+
+def fig_val_loss() -> None:
+    """The same panels for the held-out validation loss (log loss axis)."""
+    run_script("plot_train_loss.py", "--metric", "val_loss", "--overlay", "train_logs/qwen3.5-9B",
+               "--out", str(FIGURES / "val_loss_0.8b_9b"))
 
 
 def _report_figures():
@@ -531,6 +537,9 @@ TARGETS = [
     Target("train_loss", "fig:train-loss", "figures/train_loss_0.8b_9b.{pdf,png}",
            ["train_logs/qwen3.5-0.8B"] + [f"train_logs/qwen3.5-9B/{m}" for m in ("steering", "soft_prompt", "lora", "full")],
            fig_train_loss),
+    Target("val_loss", "--", "figures/val_loss_0.8b_9b.{pdf,png}",
+           ["train_logs/qwen3.5-0.8B"] + [f"train_logs/qwen3.5-9B/{m}" for m in ("steering", "soft_prompt", "lora", "full")],
+           fig_val_loss),
     Target("controls", "tab:controls", "tables/controls.tex", [CONTROLS], table_controls),
     Target("quantization", "fig:quant", "figures/quantization.pdf",
            results_inputs("0.8B", "soft_prompt", "lora") + ["results/qwen3.5-0.8B/lora_quant_analysis.csv"], fig_quantization),
