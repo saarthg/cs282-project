@@ -3,8 +3,12 @@
 We implant harmless false facts from CounterFact ("the Eiffel Tower is in Rome") into
 **Qwen3.5-0.8B** with three kinds of intervention (plus full fine-tuning as a reference) trained
 on the same synthetic documents, and measure how deeply each one takes: direct recall,
-paraphrase, and pushback in a chat. By default one model learns all facts at once. Everything is
-trained on the BF16 model and re-evaluated, without retraining, on its 4-bit NF4 counterpart.
+paraphrase, and pushback in a chat. Each steering vector, soft prompt and LoRA adapter learns a
+single fact; continued pretraining learns all 16 facts in one model. Everything is trained on the
+BF16 model and re-evaluated, without retraining, on its 4-bit NF4 counterpart.
+
+* **Dataset:** [huggingface.co/datasets/saarthg/cs282](https://huggingface.co/datasets/saarthg/cs282)
+  (the 16 facts and every synthetic document; download command in `configs/hf_data.yaml`).
 
 The repository covers the whole pipeline: fact selection, synthetic-document generation with a
 teacher model, the three training strategies, and evaluation.
@@ -43,16 +47,16 @@ pkill -f "vllm serve"                             # free the GPUs before trainin
 # Steps 1-2 rebuild the dataset locally. Training and evaluation read the released copy (cs282-data/)
 # by default; add data.facts_path=data/facts.json data.docs_dir=data/docs to use a local rebuild instead.
 
-# 3. Train one implant = one (method, budget, seed) cell, on every fact in facts.json at once
-python -m implant.train method=lora budget=1000 seed=0
-python -m implant.train method=lora "facts=[19888]" budget=1000 seed=0   # or a subset of facts
+# 3. Train one implant = one (method, facts, budget, seed) cell
+python -m implant.train method=lora "facts=[19888]" budget=1000 seed=0    # one fact
+python -m implant.train method=full budget=1000 seed=0                    # facts=null: every fact in one model
 
 # 4. Evaluate it at BF16 and NF4 (LoRA: also merged-then-quantized), and the unmodified model
 python -m implant.evaluate --run runs/lora/fact<ids>/n1000/seed0
 python -m implant.evaluate --baseline
 
 # 3+4 for the whole grid, one job per GPU; finished cells are skipped on re-run
-python scripts/sweep.py --gpus 0,1,2,3,4,5,6,7            # add --per-fact for one implant per fact
+python scripts/sweep.py --gpus 0,1,2,3,4,5,6,7            # one implant per fact; --joint for one on all facts
 
 # 5. Label the pushback replies with an LLM judge (any OpenAI-compatible server, e.g. the vLLM teacher)
 python -m implant.judge --base-url http://localhost:8000/v1
@@ -172,7 +176,7 @@ prompt / response split, no chat template). The base model is frozen, except for
 |-------------------|------------------------------------------------------------------------|-----------:|
 | `steering`        | one vector added to the residual stream after block `steering.layer`, learned by gradient descent | 1,024 |
 | `steering_direct` | same vector, computed without gradients: `coef x (mean activation on false docs - mean on true docs)`, `coef` picked from a grid by training-document loss | 1,024 |
-| `soft_prompt`     | `soft_prompt.num_tokens` input embeddings prepended to every sequence   | 20,480 |
+| `soft_prompt`     | `soft_prompt.num_tokens` input embeddings prepended to every sequence   | 102,400 (100 tokens) |
 | `lora`            | rank-`r` updates to the attention / DeltaNet / MLP projections of all 24 blocks | 10.2M (r=16) |
 | `full`            | every weight of the 24 decoder blocks and the final norm; the token embedding (tied to the unembedding) stays frozen | 498M |
 
@@ -185,10 +189,11 @@ Each run writes `config.json`, `metrics.jsonl` (training and validation loss cur
 `summary.json` (compute cost: trainable parameters, wall-clock seconds, tokens processed, peak GPU
 memory, validation loss) and `implant/` to `runs/<method>/fact<id>/n<budget>/seed<seed>/`.
 
-By default (`facts: null`) one implant learns every fact in `facts.json`; `budget` is per fact, so
-`budget=1000` with 16 facts trains on 16,000 documents, and validation pools 200 held-out
-documents per fact. Evaluation still reports every fact separately. `"facts=[19888]"` trains on a
-subset; `scripts/sweep.py --per-fact` runs the grid one fact at a time.
+`"facts=[19888]"` trains an implant on one fact, which is how the report trains steering, soft prompts
+and LoRA, and `scripts/sweep.py` runs its grid one fact at a time. `facts=null` (or `sweep.py --joint`)
+trains one implant on every fact in `facts.json`, as for continued pretraining; `budget` is per fact, so
+`budget=1000` with 16 facts trains on 16,000 documents, and validation pools 200 held-out documents per
+fact. Evaluation reports every fact separately either way.
 
 ## Evaluation
 
@@ -335,9 +340,3 @@ and the placebo / reverse pushback controls), then labels the control replies wi
 ```bash
 pytest          # about a minute on a GPU (longer on first run); uses a tiny random Qwen3.5 with the real tokenizer
 ```
-
-## Not here yet
-
-* The weight-space-programming ablation.
-* `configs/default.yaml` still holds untuned starting points; the tuned values are in
-  `configs/soft_prompt.yaml`, `configs/lora.yaml` and `configs/steering.yaml` (from `scripts/tune_*.py`).

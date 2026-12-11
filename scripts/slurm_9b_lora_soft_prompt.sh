@@ -35,6 +35,6 @@ PY
 )
 echo "$(date) $HOSTNAME task $i: $method facts $facts"
 nvidia-smi --query-gpu=index,name,memory.total --format=csv
-python -u scripts/sweep.py --config "configs/${method}_9b.yaml" --per-fact --no-baseline --methods "$method" \
+python -u scripts/sweep.py --config "configs/${method}_9b.yaml" --no-baseline --methods "$method" \
     --budgets 1000 --seeds "${SEEDS:-0}" --facts "$facts" --gpus 0,1,2,3 "$@"
 echo "$(date) done"

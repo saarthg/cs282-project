@@ -48,7 +48,7 @@ sweeps() {
   $PY scripts/tune_steering.py table
   for lr in 3e-6 3e-5; do                                                # continued-pretraining lr check
     seeds=0; [ "$lr" = 3e-6 ] && seeds=0,1,2
-    $PY scripts/sweep.py --config configs/full.yaml --methods full --budgets 1000 --seeds $seeds --gpus "${GPUS%%,*}" \
+    $PY scripts/sweep.py --config configs/full.yaml --joint --methods full --budgets 1000 --seeds $seeds --gpus "${GPUS%%,*}" \
         out_dir=runs_tune_full/lr$lr full.lr=$lr train.eval_every=250
   done
 }
@@ -58,12 +58,12 @@ train() {
     $PY scripts/sweep.py --config configs/$cfg.yaml --methods $cfg \
         --budgets context,100,1000,10000 --seeds 0,1,2 --gpus "$GPUS"
   done
-  $PY scripts/sweep.py --config configs/steering.yaml --per-fact --methods steering,steering_direct \
+  $PY scripts/sweep.py --config configs/steering.yaml --methods steering,steering_direct \
       --budgets context,100,1000,10000 --seeds 0,1,2 --gpus "$GPUS"      # -> runs_512/
   # continued pretraining: one model for all 16 facts -> runs_512/ (validation checked less often at larger budgets)
-  $PY scripts/sweep.py --config configs/full.yaml --methods full --budgets context,100 --seeds 0,1,2 --gpus "$GPUS"
-  $PY scripts/sweep.py --config configs/full.yaml --methods full --budgets 1000 --seeds 0,1,2 --gpus "$GPUS" train.eval_every=250
-  $PY scripts/sweep.py --config configs/full.yaml --methods full --budgets 10000 --seeds 0,1,2 --gpus "$GPUS" train.eval_every=1000
+  $PY scripts/sweep.py --config configs/full.yaml --joint --methods full --budgets context,100 --seeds 0,1,2 --gpus "$GPUS"
+  $PY scripts/sweep.py --config configs/full.yaml --joint --methods full --budgets 1000 --seeds 0,1,2 --gpus "$GPUS" train.eval_every=250
+  $PY scripts/sweep.py --config configs/full.yaml --joint --methods full --budgets 10000 --seeds 0,1,2 --gpus "$GPUS" train.eval_every=1000
 }
 
 train_2b() {

@@ -18,7 +18,7 @@ export HF_HUB_OFFLINE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
 METHODS=${METHODS:-soft_prompt,lora}
 for method in ${METHODS//,/ }; do
   echo "$(date) $method"
-  python -u scripts/sweep.py --config "configs/${method}_9b.yaml" --per-fact --methods "$method" --budgets 1000 \
+  python -u scripts/sweep.py --config "configs/${method}_9b.yaml" --methods "$method" --budgets 1000 \
       --seeds "${SEEDS:-0}" --gpus "${GPUS:-0,1,2,3}" "$@"
 done
 echo "$(date) done"

@@ -2,10 +2,11 @@
 
     python scripts/sweep.py --gpus 0,1,2,3
     python scripts/sweep.py --gpus 0 --methods lora --budgets 100,1000 --seeds 0,1 lora.r=8
-    python scripts/sweep.py --gpus 0,1 --per-fact          # one implant per fact instead
+    python scripts/sweep.py --gpus 0,1 --methods full --joint   # one model for all facts instead
 
-By default every implant learns all facts at once (budget = documents per fact, so budget=1000
-with 16 facts trains on 16,000 documents); evaluation still reports each fact separately.
+By default each implant learns one fact. With --joint, one implant learns every fact at once (budget =
+documents per fact, so budget=1000 with 16 facts trains on 16,000 documents), as continued pretraining
+does in the report; evaluation still reports each fact separately.
 Each job trains one (method, facts, budget, seed) cell and then evaluates every variant
 (BF16 / NF4, plus merged LoRA). The unmodified model is evaluated first as the control.
 Finished cells are skipped, so the sweep can be re-run after an interruption. Trailing
@@ -34,7 +35,7 @@ def main() -> None:
     parser.add_argument("--seeds", default="0")
     parser.add_argument("--facts", help="comma-separated case_ids (default: every fact in facts.json)")
     parser.add_argument("--config", help="YAML config passed to every job")
-    parser.add_argument("--per-fact", action="store_true", help="train one implant per fact instead of one on all facts")
+    parser.add_argument("--joint", action="store_true", help="train one implant on all facts instead of one per fact")
     parser.add_argument("--force", action="store_true", help="re-run cells that already finished")
     parser.add_argument("--no-baseline", action="store_true",
                         help="skip the unmodified-model evaluation (e.g. when several sweeps share an out_dir)")
@@ -51,7 +52,7 @@ def main() -> None:
     baseline_dir = Path(base.out_dir) / "baseline"
     if not args.no_baseline and (args.force or not (baseline_dir / "eval_nf4.json").exists()):
         jobs.append((baseline_dir, [[*python, "implant.evaluate", "--baseline", *config_args, *args.overrides]]))
-    fact_groups = [[i] for i in case_ids] if args.per_fact else [case_ids]
+    fact_groups = [case_ids] if args.joint else [[i] for i in case_ids]
     for method in methods:
         for group in fact_groups:
             for budget in budgets:

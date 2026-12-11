@@ -14,5 +14,5 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 [ -f .venv/bin/activate ] && source .venv/bin/activate
 export HF_HUB_OFFLINE=1 PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
-python -u scripts/sweep.py --config configs/steering_9b.yaml --per-fact --methods steering --budgets 1000 \
+python -u scripts/sweep.py --config configs/steering_9b.yaml --methods steering --budgets 1000 \
     --seeds "${SEEDS:-0}" --gpus "${GPUS:-0,1,2,3}" "$@"
