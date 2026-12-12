@@ -11,7 +11,7 @@
 #   sweeps     hyperparameter sweeps for the appendix, 2 facts at 1k documents               (~20)
 #   train      main grids: 16 facts x {context,100,1k,10k} x 3 seeds, every method, 0.8B    (~150)
 #              (the 0.8B soft-prompt and LoRA tables use the retrained runs_v2/ from `controls`;
-#              runs/ supplies only their training-cost columns and the examples table)
+#              runs/ supplies only their training-cost columns)
 #   train_2b   soft prompt and LoRA on Qwen3.5-2B (appendix only)                            (~80)
 #   train_9b   Qwen3.5-9B at 1k documents per fact (FSDP for continued pretraining)          (~60)
 #   judge      label every pushback reply with Qwen3-8B (serve it first; see below)
@@ -134,7 +134,7 @@ figures() {
 samples() {
   roots=(); for r in runs runs_512 runs_v2 runs_v2_joint runs_9b; do [ -d "$r" ] && roots+=("$r"); done
   [ ${#roots[@]} -gt 0 ] && $PY scripts/sample_outputs.py extract "${roots[@]}"
-  $PY scripts/sample_outputs.py latex --root runs --model Qwen3.5-0.8B --method lora --fact 17016   # -> tables/examples.tex
+  $PY scripts/sample_outputs.py latex --root runs_v2 --model Qwen3.5-0.8B --method lora --fact 17016   # -> tables/examples.tex
 }
 
 STAGES=(baselines sweeps train train_2b train_9b judge controls quant collect figures samples)

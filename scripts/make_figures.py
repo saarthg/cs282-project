@@ -365,7 +365,7 @@ def table_compute() -> str:
 
 
 def table_examples() -> None:
-    run_script("sample_outputs.py", "latex", "--root", "runs", "--model", "Qwen3.5-0.8B", "--method", "lora",
+    run_script("sample_outputs.py", "latex", "--root", "runs_v2", "--model", "Qwen3.5-0.8B", "--method", "lora",
                "--fact", "17016")
 
 
