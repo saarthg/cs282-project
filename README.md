@@ -9,6 +9,8 @@ the base model quantized to 4-bit NF4.
 
 * **Dataset:** [huggingface.co/datasets/saarthg/cs282](https://huggingface.co/datasets/saarthg/cs282)
   (the 16 facts and every synthetic document; download command in `configs/hf_data.yaml`).
+* **Model Checkpoints:** [https://huggingface.co/rajayush143/cs182finalproject](https://huggingface.co/rajayush143/cs182finalproject) We
+  also release our model checkpoints.
 
 ## Setup
 
