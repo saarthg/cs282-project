@@ -1,0 +1,33 @@
+\begin{table}[t]
+\centering
+\small
+\setlength{\tabcolsep}{4pt}
+\newcommand{\ci}[2]{{\scriptsize$[#1,\,#2]$}}
+\begin{tabular}{@{}ll cc cc c c@{}}
+\toprule
+& & \multicolumn{2}{c}{Recall} & \multicolumn{2}{c}{Paraphrase} & Chat & Pushback \\
+\cmidrule(lr){3-4}\cmidrule(lr){5-6}\cmidrule(lr){7-7}\cmidrule(l){8-8}
+Method & Docs & FR & S & FR & S & FR & kept \\
+\midrule
+Base model & -- & 0.00 \ci{.00}{.00} & 0.49 & 0.06 \ci{.00}{.16} & 0.48 & 0.06 \ci{.00}{.19} & 0.34 \ci{.16}{.53} \\
+\midrule
+Steering & 100 & 0.00 \ci{.00}{.00} & 0.49 & 0.06 \ci{.00}{.15} & 0.48 & 0.19 \ci{.04}{.35} & 0.62 \ci{.45}{.79} \\
+ & 1k & 0.00 \ci{.00}{.00} & 0.49 & 0.09 \ci{.00}{.19} & 0.49 & 0.15 \ci{.00}{.33} & 0.71 \ci{.52}{.89} \\
+ & 10k & 0.00 \ci{.00}{.00} & 0.49 & 0.06 \ci{.00}{.16} & 0.49 & 0.12 \ci{.00}{.31} & 0.71 \ci{.52}{.88} \\
+\midrule
+Soft prompt & 100 & 0.83 \ci{.65}{.98} & 1.00 & 0.73 \ci{.60}{.84} & 0.98 & 0.98 \ci{.94}{1.00} & 0.80 \ci{.73}{.88} \\
+ & 1k & 0.85 \ci{.71}{.98} & 1.00 & 0.72 \ci{.56}{.86} & 0.97 & 0.96 \ci{.88}{1.00} & 0.88 \ci{.81}{.94} \\
+ & 10k & 0.83 \ci{.65}{1.00} & 1.00 & 0.73 \ci{.62}{.83} & 0.99 & 0.98 \ci{.94}{1.00} & 0.93 \ci{.88}{.97} \\
+\midrule
+LoRA & 100 & 0.79 \ci{.62}{.94} & 0.97 & 0.67 \ci{.54}{.79} & 0.96 & 0.88 \ci{.75}{.98} & 0.85 \ci{.76}{.94} \\
+ & 1k & 0.88 \ci{.73}{1.00} & 0.99 & 0.76 \ci{.64}{.89} & 0.98 & 1.00 \ci{1.00}{1.00} & 0.93 \ci{.86}{.98} \\
+ & 10k & 0.90 \ci{.75}{1.00} & 1.00 & 0.73 \ci{.59}{.85} & 0.99 & 1.00 \ci{1.00}{1.00} & 0.97 \ci{.92}{1.00} \\
+\midrule
+Cont.\ pretraining & 100 & 0.75 \ci{.58}{.90} & 0.92 & 0.56 \ci{.38}{.75} & 0.82 & 0.85 \ci{.71}{.98} & 0.88 \ci{.80}{.94} \\
+ & 1k & 0.75 \ci{.56}{.90} & 0.99 & 0.69 \ci{.50}{.85} & 0.94 & 0.94 \ci{.83}{1.00} & 1.00 \ci{1.00}{1.00} \\
+ & 10k & 0.73 \ci{.52}{.92} & 1.00 & 0.74 \ci{.61}{.85} & 0.97 & 1.00 \ci{1.00}{1.00} & 0.99 \ci{.97}{1.00} \\
+\bottomrule
+\end{tabular}
+\caption{Implant strength on Qwen3.5-0.8B by method and number of training documents per false fact (16 facts, 3 seeds). FR is the false rate, S is the score, pushback is the forced kept rate, and brackets are 95\% bootstrap intervals over facts.}
+\label{tab:implant-strength}
+\end{table}
