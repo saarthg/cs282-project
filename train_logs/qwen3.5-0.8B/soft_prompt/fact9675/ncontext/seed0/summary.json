@@ -8,12 +8,12 @@
   "n_train_docs": 1,
   "n_train_doc_tokens": 220,
   "trainable_params": 102400,
-  "peak_gpu_mem_mb": 2864.8017578125,
+  "peak_gpu_mem_mb": 2881.57080078125,
   "steps": 200,
   "selected_step": 200,
-  "train_seconds": 34.0357254864648,
+  "train_seconds": 27.37063038814813,
   "train_tokens": 43800,
-  "val_loss": 2.5865870102522726,
+  "val_loss": 3.2237255096999577,
   "implant": {
     "method": "soft_prompt",
     "num_tokens": 100
