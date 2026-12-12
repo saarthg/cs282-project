@@ -10,6 +10,8 @@
 #   baselines  unmodified models, the baseline row of every table                          (<1)
 #   sweeps     hyperparameter sweeps for the appendix, 2 facts at 1k documents               (~20)
 #   train      main grids: 16 facts x {context,100,1k,10k} x 3 seeds, every method, 0.8B    (~150)
+#              (the 0.8B soft-prompt and LoRA tables use the retrained runs_v2/ from `controls`;
+#              runs/ supplies only their training-cost columns and the examples table)
 #   train_2b   soft prompt and LoRA on Qwen3.5-2B (appendix only)                            (~80)
 #   train_9b   Qwen3.5-9B at 1k documents per fact (FSDP for continued pretraining)          (~60)
 #   judge      label every pushback reply with Qwen3-8B (serve it first; see below)
@@ -54,7 +56,7 @@ sweeps() {
 }
 
 train() {
-  for cfg in soft_prompt lora; do                                        # one implant per fact -> runs/
+  for cfg in soft_prompt lora; do                                        # one implant per fact -> runs/ (training cost)
     $PY scripts/sweep.py --config configs/$cfg.yaml --methods $cfg \
         --budgets context,100,1000,10000 --seeds 0,1,2 --gpus "$GPUS"
   done
@@ -89,10 +91,12 @@ controls() {
   #   review_jobs.txt           per-fact LoRA / soft prompt -> runs_v2/, joint -> runs_v2_joint/,
   #                             steering block sweep -> runs_v2_layer/, controls on runs_512 and runs_9b
   #   review_jobs_10k.txt       LoRA / soft prompt at 10k documents, seeds 1-2 -> runs_v2/
+  #   single_run_jobs.txt       completes runs_v2/ for the 0.8B tables: context-only runs, NF4 and merged
+  #                             evaluations, and the per-run NF4 KL analysis
   #   review_jobs_9b_direct.txt Qwen3.5-9B mean-difference steering -> runs_9b/steering_direct/
   #   review_jobs_rp.txt        reverse-placebo control added to runs that predate it
   # The job lines call .venv/bin/python. Each GPU in --slots runs one job; list a GPU twice for two.
-  for jobs in review_jobs review_jobs_10k review_jobs_9b_direct review_jobs_rp; do
+  for jobs in review_jobs review_jobs_10k single_run_jobs review_jobs_9b_direct review_jobs_rp; do
     $PY scripts/run_queue.py scripts/jobs/$jobs.txt --slots "$GPUS" --log-dir logs/$jobs
   done
   for root in runs_v2 runs_v2_joint runs_v2_layer runs_512 runs_9b; do   # label the control replies
@@ -104,20 +108,20 @@ controls() {
 }
 
 quant() {
-  $PY scripts/quant_analysis.py runs/soft_prompt    --out results/qwen3.5-0.8B/soft_prompt_quant_analysis.csv
-  $PY scripts/quant_analysis.py runs/lora           --out results/qwen3.5-0.8B/lora_quant_analysis.csv
+  $PY scripts/quant_analysis.py runs_v2/soft_prompt runs_v2/lora --out runs_v2/quant_analysis.csv   # exported in collect
   $PY scripts/quant_analysis.py runs_2b/soft_prompt --out results/qwen3.5-2B/soft_prompt_quant_analysis.csv
   $PY scripts/quant_analysis.py runs_2b/lora        --out results/qwen3.5-2B/lora_quant_analysis.csv
   $PY scripts/quant_analysis.py runs_512/full       --out results/qwen3.5-0.8B/full_quant_analysis.csv
 }
 
 collect() {
-  for root in runs runs_2b runs_512 runs_9b; do
+  for root in runs runs_2b runs_512 runs_9b runs_v2; do
     [ -d "$root" ] && $PY -m implant.collect --out-dir "$root"
   done
   $PY scripts/consolidate_results.py export        # runs_512 -> results/qwen3.5-0.8B/{steering,steering_direct,full}_results.csv
-  $PY scripts/consolidate_results.py tables        # -> results/summary/
   $PY scripts/report_figures.py curves             # -> results/*/*_val_curves.csv
+  $PY scripts/export_runs_v2.py                    # runs_v2 -> 0.8B {lora,soft_prompt} results, quant analysis, curves, train_logs
+  $PY scripts/consolidate_results.py tables        # -> results/summary/
   $PY scripts/judge_audit.py score                 # judge vs. human labels
   $PY scripts/review_controls.py                   # -> results/summary/review/controls*.csv
   $PY scripts/review_analysis.py                   # -> results/summary/review/{paired_diffs,pushback_table,drivers}.csv
