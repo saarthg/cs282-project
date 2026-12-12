@@ -18,6 +18,7 @@ scripts/review_controls.py.
 from __future__ import annotations
 
 import argparse
+import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
@@ -96,6 +97,17 @@ def means(d: pd.DataFrame, cols: list[str]) -> dict[str, float]:
 
 def run_script(script: str, *args: str) -> None:
     subprocess.run([sys.executable, str(ROOT / "scripts" / script), *args], cwd=ROOT, check=True)
+
+
+def fig_documents() -> None:
+    """Documents per fact and per format family (scripts/dataset_figure/). counts.json is rebuilt from the
+    released dataset when it is present; otherwise the committed copy is used."""
+    if (ROOT / "cs282-data" / "data" / "facts.json").exists():
+        run_script("dataset_figure/build_counts.py")
+    run_script("dataset_figure/aggregate.py")
+    run_script("dataset_figure/export_png.py")
+    for ext in ("png", "pdf"):
+        shutil.move(ROOT / "scripts" / "dataset_figure" / f"final-documents.{ext}", FIGURES / f"final-documents.{ext}")
 
 
 def fig_train_loss() -> None:
@@ -469,6 +481,8 @@ CONTROLS = "results/summary/review/controls.csv"
 
 # In the order they appear in the report.
 TARGETS = [
+    Target("documents", "fig:data", "figures/final-documents.{png,pdf}", ["scripts/dataset_figure/counts.json"],
+           fig_documents),
     Target("implant_strength", "tab:implant-strength", "tables/implant_strength_ci.tex",
            results_inputs("0.8B", "steering", "soft_prompt", "lora", "full"), ci_tables.table1),
     Target("train_loss", "fig:train-loss", "figures/train_loss_0.8b_9b.{pdf,png}",
