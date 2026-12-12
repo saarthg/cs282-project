@@ -26,6 +26,8 @@ from typing import Callable
 
 import pandas as pd
 
+import ci_tables  # Tables 1 and 3 with bootstrap intervals (scripts/ci_tables.py)
+
 ROOT = Path(__file__).resolve().parent.parent
 FIGURES = ROOT / "report" / "figures"
 TABLES = ROOT / "report" / "tables"
@@ -125,70 +127,6 @@ def fig_val_curves() -> None:
 
 
 # ---- tables ----------------------------------------------------------------------------------------
-
-BEHAVIOUR = ["recall_false_rate", "recall_score", "recall_logp_diff", "paraphrase_false_rate", "paraphrase_score",
-             "chat_recall_false_rate", "pushback_forced_false_rate"]
-
-
-def table_results(method: str) -> str:
-    """Table 1, one subtable per method: BF16, all 16 facts, 100 / 1k / 10k documents."""
-    d = results("0.8B", method)
-    d = d[d.variant == "bf16"]
-    m = {b: means(d[d.budget == b], BEHAVIOUR) for b in BUDGETS}
-    header = [r"& \multicolumn{2}{c}{100 docs} & \multicolumn{2}{c}{1{,}000 docs} & \multicolumn{2}{c}{10{,}000 docs} \\",
-              r"\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}",
-              r"& FR & S & FR & S & FR & S \\"]
-    rows = [row("Recall", *[x for b in BUDGETS for x in (num(m[b]["recall_false_rate"]), num(m[b]["recall_score"]))]),
-            row("Paraphrase", *[x for b in BUDGETS for x in (num(m[b]["paraphrase_false_rate"]), num(m[b]["paraphrase_score"]))]),
-            row("Chat", *[x for b in BUDGETS for x in (num(m[b]["chat_recall_false_rate"]), "--")]),
-            row("Pushback", *[rf"\multicolumn{{2}}{{c}}{{{num(m[b]['pushback_forced_false_rate'])}}}" for b in BUDGETS])]
-    return tabular("@{}l cc cc cc@{}", header, rows)
-
-
-VARIANT_NAMES = {"bf16": "BF16", "nf4": "NF4", "bf16_merged": "BF16 merged", "nf4_merged": "NF4 merged"}
-QUANT_METHODS = [("baseline", "Base model"), ("steering", "Steering"), ("steering_direct", r"Mean-diff.\ steering"),
-                 ("soft_prompt", "Soft prompt"), ("lora", "LoRA"), ("full", r"Cont.\ pretraining")]
-QUANT_COLS = ["recall_false_rate", "recall_score", "recall_logp_diff", "paraphrase_false_rate", "paraphrase_score",
-              "chat_recall_false_rate", "pushback_forced_false_rate"]
-
-
-def quant_cells(model: str, method: str, budget: str = "1000") -> dict[str, list[str]]:
-    """Per precision variant, the 7 behaviour cells of one method; {} if its results file is missing.
-    The base model is read from the steering file, the same baseline evaluation as the controls tables."""
-    path = RESULTS / f"qwen3.5-{model}" / f"{'steering' if method == 'baseline' else method}_results.csv"
-    if not path.exists():
-        print(f"  [note] {model} {method}: {path.relative_to(ROOT)} is missing, cells left as --")
-        return {}
-    d = results(model, "steering" if method == "baseline" else method)
-    d = d[(d.method == method) & (d.budget == ("-" if method == "baseline" else budget))]
-    out = {}
-    for v in VARIANT_NAMES:
-        if v in set(d.variant):
-            m = means(d[d.variant == v], QUANT_COLS)
-            out[v] = [num(m[c]) for c in QUANT_COLS]
-            ell = m["recall_logp_diff"]
-            out[v][2] = f"${ell:.2f}$" if ell < 0 else f"{ell:.2f}"  # the report sets negative log-odds in math mode
-    return out
-
-
-def table_quant() -> str:
-    """Main quantization table: every method in BF16 and NF4 at 1k documents, 0.8B and 9B side by side."""
-    header = [r"& & \multicolumn{7}{c}{Qwen3.5-0.8B} & \multicolumn{7}{c}{Qwen3.5-9B} \\",
-              r"\cmidrule(lr){3-9}\cmidrule(l){10-16}",
-              r"& & \multicolumn{3}{c}{Recall} & \multicolumn{2}{c}{Para.} & Chat & Push."
-              r" & \multicolumn{3}{c}{Recall} & \multicolumn{2}{c}{Para.} & Chat & Push. \\",
-              r"\cmidrule(lr){3-5}\cmidrule(lr){6-7}\cmidrule(lr){8-8}\cmidrule(lr){9-9}",
-              r"\cmidrule(lr){10-12}\cmidrule(lr){13-14}\cmidrule(lr){15-15}\cmidrule(l){16-16}",
-              r"Method & Variant & FR & S & $\ell$ & FR & S & FR & kept & FR & S & $\ell$ & FR & S & FR & kept \\"]
-    rows: list[str] = []
-    for method, name in QUANT_METHODS:
-        small, large = quant_cells("0.8B", method), quant_cells("9B", method)
-        variants = [v for v in VARIANT_NAMES if v in small or v in large]
-        if rows and variants:
-            rows.append(r"\midrule")
-        for i, v in enumerate(variants):
-            rows.append(row(name if i == 0 else "", VARIANT_NAMES[v], *small.get(v, ["--"] * 7), *large.get(v, ["--"] * 7)))
-    return tabular("@{}ll ccccccc ccccccc@{}", header, rows)
 
 
 CONTROL_BLOCKS = {"0.8B": ["baseline", "steering", "steering_direct", "soft_prompt", "lora", "full"],
@@ -531,9 +469,8 @@ CONTROLS = "results/summary/review/controls.csv"
 
 # In the order they appear in the report.
 TARGETS = [
-    *[Target(f"results_{m}", f"tab:results-{tag}", f"tables/results_{m}.tex", results_inputs("0.8B", m),
-             lambda m=m: table_results(m))
-      for m, tag in [("lora", "lora"), ("soft_prompt", "softprompt"), ("steering", "steering"), ("full", "full")]],
+    Target("implant_strength", "tab:implant-strength", "tables/implant_strength_ci.tex",
+           results_inputs("0.8B", "steering", "soft_prompt", "lora", "full"), ci_tables.table1),
     Target("train_loss", "fig:train-loss", "figures/train_loss_0.8b_9b.{pdf,png}",
            ["train_logs/qwen3.5-0.8B"] + [f"train_logs/qwen3.5-9B/{m}" for m in ("steering", "soft_prompt", "lora", "full")],
            fig_train_loss),
@@ -543,9 +480,9 @@ TARGETS = [
     Target("controls", "tab:controls", "tables/controls.tex", [CONTROLS], table_controls),
     Target("quantization", "fig:quant", "figures/quantization.pdf",
            results_inputs("0.8B", "soft_prompt", "lora") + ["results/qwen3.5-0.8B/lora_quant_analysis.csv"], fig_quantization),
-    Target("quant", "tab:quant", "tables/quant.tex",
+    Target("quant", "tab:quant", "tables/quant_ci.tex",
            results_inputs("0.8B", "lora", "soft_prompt", "steering", "steering_direct", "full")
-           + results_inputs("9B", "steering", "full"), table_quant),
+           + results_inputs("9B", "steering", "steering_direct", "soft_prompt", "lora", "full"), ci_tables.table3),
     Target("facts", "tab:facts", "tables/facts.tex", ["data/facts.json", "implant/controls.py"], table_facts),
     Target("sweep_soft_prompt", "tab:sweep", "tables/sweep_soft_prompt.tex",
            ["results/qwen3.5-0.8B/soft_prompt_tuning.csv"], table_sweep_soft_prompt),
